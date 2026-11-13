@@ -23,5 +23,9 @@ if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCOD
 New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item .\target\release\tray-weather.exe $exe -Force
 # When "Start with Windows" is on, the app points the startup entry at the exe it runs from.
-Start-Process $exe
+# Start it through Explorer rather than as a child of this shell: a shell inside a packaged
+# (MSIX) app such as Claude Desktop passes on its file and registry redirection, and the app's
+# settings.ini and startup entry would then land in that package's private storage, where
+# Notepad and Windows' own startup can't see them (2026-11-14).
+explorer.exe $exe
 Write-Host "Installed and started $exe"
