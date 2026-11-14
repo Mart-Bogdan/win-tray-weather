@@ -106,3 +106,9 @@ The expected answer is `INFO: No tasks are running which match the specified cri
 
 Untick **Start with Windows**, choose **Exit**, then delete
 `%LOCALAPPDATA%\Programs\tray-weather` and `%APPDATA%\tray-weather`.
+
+## License
+
+Copyright (C) 2026 Bohdan Mart. tray-weather is free software, licensed under the
+GNU General Public License, version 3 or (at your option) any later version
+(`GPL-3.0-or-later`). See [LICENSE](LICENSE).
