@@ -3,6 +3,10 @@
 The current temperature in the Windows system tray, as a replacement for the taskbar weather
 that goes away with Widgets (the Windows Web Experience Pack).
 
+<!-- Taken at 150% display scaling (778×601 px); shown at 1/1.5 of that, so it's the size it
+     appears on a 100% screen and stays sharp on high-DPI ones. -->
+<img src="docs/details-popup.png" width="519" alt="The details window open above the taskbar, showing Kyiv at 6° and partly cloudy, with the next six hours below; the tray icon reads 6°">
+
 - The tray icon shows the temperature (`7°`, or `-12` when the degree sign doesn't fit).
 - Hover it to see conditions, feels-like temperature, wind and today's high/low.
 - Left-click it for a details window: humidity, chance of precipitation, sunrise/sunset and the next six hours.
