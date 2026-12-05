@@ -33,6 +33,11 @@ All notable changes to tray-weather. The format follows
   response, so its offset is no longer used. All times are kept in UTC, including in
   `cache.json`. Adds the `chrono` dependency.
 
+### Fixed
+
+- After `settings.ini` is changed to another city or wind unit, the icon and tooltip no longer
+  show the old city's numbers while the next refresh runs.
+
 ## [0.1.0] - 2026-11-14
 
 First release.

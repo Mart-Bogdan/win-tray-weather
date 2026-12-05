@@ -351,11 +351,12 @@ fn popup_content(a: &App) -> popup::Content {
 
 /// Re-reads settings.ini and starts a refresh on a worker thread.
 fn start_fetch() {
-    let busy = app(|a| {
+    let started = app(|a| {
         if a.fetching {
             a.refetch = true;
-            return true;
+            return None;
         }
+        let before = a.settings.clone();
         match settings::load() {
             Ok(Some(s)) => {
                 a.settings = s;
@@ -366,10 +367,19 @@ fn start_fetch() {
         }
         a.fetching = true;
         a.refetch = false;
-        false
+        let changed = a.settings != before;
+        if changed {
+            // Another place or wind unit: stop showing the old one's numbers while this runs.
+            refresh_weather(a);
+        }
+        Some(changed)
     });
-    if busy {
+    let Some(changed) = started else {
         return;
+    };
+    if changed {
+        update_icon();
+        popup::update(app(|a| popup_content(a)));
     }
     let (s, known, hwnd) = app(|a| {
         let known = a.saved.as_ref().and_then(|sv| sv.coords_for(&a.settings));
