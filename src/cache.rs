@@ -27,10 +27,8 @@ const VERSION: i64 = 1;
 /// One saved place: the raw Open-Meteo forecast and what it was fetched for.
 #[derive(Clone, Debug)]
 pub struct Saved {
-    /// Unix seconds.
+    /// Unix seconds (UTC), like every time in the file.
     pub fetched_at: i64,
-    /// Local "HH:MM" of `fetched_at`, for display.
-    pub updated: String,
     pub city: String,
     pub lat: f64,
     pub lon: f64,
@@ -66,7 +64,6 @@ impl Saved {
         json!({
             "version": VERSION,
             "fetched_at": self.fetched_at,
-            "updated": self.updated,
             "city": self.city,
             "lat": self.lat,
             "lon": self.lon,
@@ -82,7 +79,6 @@ impl Saved {
         }
         Some(Saved {
             fetched_at: v["fetched_at"].as_i64()?,
-            updated: v["updated"].as_str()?.to_string(),
             city: v["city"].as_str()?.to_string(),
             lat: v["lat"].as_f64()?,
             lon: v["lon"].as_f64()?,
@@ -125,7 +121,6 @@ mod tests {
     fn saved(city: &str, geocoded: bool) -> Saved {
         Saved {
             fetched_at: 0,
-            updated: "12:00".into(),
             city: city.into(),
             lat: 46.48,
             lon: 30.72,

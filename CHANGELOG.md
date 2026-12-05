@@ -28,6 +28,10 @@ All notable changes to tray-weather. The format follows
   coordinates, since the geocoder may pick another place of the same name.
 - Hourly forecasts now include feels-like temperature, wind, gusts and humidity, so every
   line of the details window can be filled from the cache.
+- Times (hours, sunrise/sunset, "Updated") are shown in the PC's time zone, correct across a
+  change between summer and winter time. Open-Meteo applies one UTC offset to a whole
+  response, so its offset is no longer used. All times are kept in UTC, including in
+  `cache.json`. Adds the `chrono` dependency.
 
 ## [0.1.0] - 2026-11-14
 

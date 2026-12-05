@@ -87,7 +87,7 @@ fn app<R>(f: impl FnOnce(&mut App) -> R) -> R {
     APP.with_borrow_mut(|a| f(a.as_mut().expect("app state")))
 }
 
-pub fn now_hhmm() -> String {
+fn now_hhmm() -> String {
     let mut t: SYSTEMTIME = unsafe { std::mem::zeroed() };
     unsafe { GetLocalTime(&mut t) };
     format!("{:02}:{:02}", t.wHour, t.wMinute)

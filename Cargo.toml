@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 serde_json = "1"
+# "clock" provides Local, which on Windows converts with GetTimeZoneInformationForYear, so each
+# year's summer-time rules apply.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [dependencies.windows-sys]
 version = "0.61"

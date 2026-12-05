@@ -98,6 +98,9 @@ mistake, the app keeps the last good settings and shows the error in the details
   icon shows `--`.
 - At startup the icon shows the saved forecast straight away, with the gray dot, until the
   first refresh succeeds.
+- All times (the hourly forecast, sunrise/sunset, "Updated") are shown in this PC's time
+  zone, not the chosen city's. For a city in another time zone, its sunrise at 07:00 local
+  time appears as the corresponding time on your clock.
 - After the laptop wakes from sleep, it refreshes within ~30 s.
 - If Explorer restarts, the icon comes back by itself. At sign-in it keeps retrying until the
   taskbar is ready.

@@ -19,6 +19,7 @@
 use crate::cache::{Saved, unix_now};
 use crate::settings::Settings;
 use crate::wide;
+use chrono::{Local, TimeZone, Timelike};
 use serde_json::Value;
 use std::ptr::null;
 use windows_sys::Win32::Foundation::GetLastError;
@@ -67,6 +68,10 @@ pub fn fetch(s: &Settings, known: Option<(f64, f64)>) -> Result<Saved, String> {
         (None, Some(c)) => (c, true),
         (None, None) => (geocode(&s.city)?, true),
     };
+    // timezone=auto sets where the daily entries (high/low, sunrise) start and end. Open-Meteo
+    // uses the city's UTC offset at request time for the whole response, so near a change
+    // between summer and winter time its offset is an hour wrong for part of the forecast.
+    // So times are requested as Unix seconds and converted locally; see `weather_in`.
     let path = format!(
         "/v1/forecast?latitude={lat}&longitude={lon}\
          &current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m\
@@ -82,7 +87,6 @@ pub fn fetch(s: &Settings, known: Option<(f64, f64)>) -> Result<Saved, String> {
     }
     let saved = Saved {
         fetched_at: unix_now(),
-        updated: crate::now_hhmm(),
         city: s.city.clone(),
         lat,
         lon,
@@ -107,38 +111,48 @@ fn geocode(city: &str) -> Result<(f64, f64), String> {
 
 /// The weather to show at `now` (Unix seconds) from a downloaded forecast: its "current"
 /// block while the download is fresh, then the hourly forecast for the hour containing `now`.
-/// Fails once the forecast no longer covers `now`.
+/// Fails once the forecast no longer covers `now`. Times are shown in the PC's time zone.
 pub fn weather_at(sv: &Saved, place: &str, now: i64) -> Result<Weather, String> {
+    weather_in(sv, place, now, &Local)
+}
+
+/// `weather_at` with times shown in `tz`. All times in the forecast and the cache are Unix
+/// seconds (UTC); the offset Open-Meteo sends is ignored, because it applies one offset to the
+/// whole response, even across a change between summer and winter time.
+fn weather_in<Tz: TimeZone>(sv: &Saved, place: &str, now: i64, tz: &Tz) -> Result<Weather, String> {
     let v = &sv.forecast;
     let c = &v["current"];
     let d = &v["daily"];
     let h = &v["hourly"];
-    let off = v["utc_offset_seconds"].as_i64().unwrap_or(0);
     let num = |x: &Value, what: &str| x.as_f64().ok_or_else(|| format!("forecast has no {what}"));
-    let hhmm = |x: &Value| match x.as_i64() {
-        Some(t) => {
-            let m = (t + off).rem_euclid(86_400) / 60;
-            format!("{:02}:{:02}", m / 60, m % 60)
-        }
-        None => "?".into(),
-    };
-    // The entry of `times` whose period of `len` seconds contains `now`.
-    let find = |times: &Value, len: i64| {
-        let times = times.as_array()?;
-        let i = times.iter().rposition(|t| t.as_i64().is_some_and(|t| t <= now))?;
-        (now < times[i].as_i64()? + len).then_some(i)
-    };
-    let i = find(&h["time"], 3600).ok_or("the saved forecast has run out")?;
-    let day = find(&d["time"], 86_400).ok_or("the saved forecast has run out")?;
+    let local = |t: i64| tz.timestamp_opt(t, 0).single();
+    let hhmm = |t: Option<i64>| t.and_then(local).map_or("?".into(), |l| format!("{:02}:{:02}", l.hour(), l.minute()));
+
+    // Hourly entries are one per UTC hour, unaffected by clock changes.
+    let times = h["time"].as_array().ok_or("forecast has no hours")?;
+    let i = times
+        .iter()
+        .rposition(|t| t.as_i64().is_some_and(|t| t <= now))
+        .filter(|&i| times[i].as_i64().is_some_and(|t| now < t + 3600))
+        .ok_or("the saved forecast has run out")?;
+    // Today's daily entry: the one whose midday falls on today's local date. Its start is a
+    // midnight at Open-Meteo's fixed offset, which can be an hour off local midnight.
+    let today = local(now).ok_or("can't convert the time")?.date_naive();
+    let day = d["time"]
+        .as_array()
+        .and_then(|days| {
+            days.iter()
+                .position(|t| t.as_i64().and_then(|t| local(t + 12 * 3600)).is_some_and(|l| l.date_naive() == today))
+        })
+        .ok_or("the saved forecast has run out")?;
 
     let cached = !(now - sv.fetched_at < LIVE_SECS && c.is_object());
     let at = |name: &str| if cached { &h[name][i] } else { &c[name] };
 
     let mut hours = Vec::new();
-    let n = h["time"].as_array().map_or(0, |t| t.len());
-    for j in i + 1..n.min(i + 7) {
+    for j in i + 1..times.len().min(i + 7) {
         hours.push(Hour {
-            time: hhmm(&h["time"][j]),
+            time: hhmm(times[j].as_i64()),
             temp: num(&h["temperature_2m"][j], "hourly temperature")?,
             code: h["weather_code"][j].as_i64().unwrap_or(-1),
             precip: h["precipitation_probability"][j].as_f64(),
@@ -157,10 +171,10 @@ pub fn weather_at(sv: &Saved, place: &str, now: i64) -> Result<Weather, String> 
         high: num(&d["temperature_2m_max"][day], "daily high")?,
         low: num(&d["temperature_2m_min"][day], "daily low")?,
         precip_max: d["precipitation_probability_max"][day].as_f64(),
-        sunrise: hhmm(&d["sunrise"][day]),
-        sunset: hhmm(&d["sunset"][day]),
+        sunrise: hhmm(d["sunrise"][day].as_i64()),
+        sunset: hhmm(d["sunset"][day].as_i64()),
         hours,
-        updated: sv.updated.clone(),
+        updated: hhmm(Some(sv.fetched_at)),
         cached,
     })
 }
@@ -294,17 +308,27 @@ pub fn deg(t: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::FixedOffset;
     use serde_json::json;
 
     /// 16:00 local time (UTC+2), as Open-Meteo sends it with timeformat=unixtime.
     const BASE: i64 = 1_796_479_200;
     const MIDNIGHT: i64 = 1_796_421_600; // 00:00 local of the same day
 
+    /// The tests' local time zone, so they don't depend on the PC's.
+    fn plus(hours: i32) -> FixedOffset {
+        FixedOffset::east_opt(hours * 3600).unwrap()
+    }
+
+    fn weather_at(sv: &Saved, place: &str, now: i64) -> Result<Weather, String> {
+        weather_in(sv, place, now, &plus(2))
+    }
+
     /// 24 hours from 16:00, the temperature at hour k being k; "current" reads 99.
     fn saved(fetched_at: i64) -> Saved {
         let k: Vec<i64> = (0..24).collect();
         let forecast = json!({
-            "utc_offset_seconds": 7200,
+            "utc_offset_seconds": 0, // not the real 7200: the label asserts fail if it is used
             "current": {
                 "time": BASE + 1800, "temperature_2m": 99.0, "apparent_temperature": 95.0,
                 "weather_code": 0, "wind_speed_10m": 9.0, "wind_direction_10m": 90.0,
@@ -332,7 +356,6 @@ mod tests {
         });
         Saved {
             fetched_at,
-            updated: "16:30".into(),
             city: "Kyiv".into(),
             lat: 50.45,
             lon: 30.52,
@@ -350,6 +373,20 @@ mod tests {
         assert_eq!(w.hours.len(), 6);
         assert_eq!(w.hours[0].time, "17:00");
         assert_eq!((w.sunrise.as_str(), w.sunset.as_str()), ("07:30", "16:15"));
+        assert_eq!(w.updated, "16:30");
+    }
+
+    /// Fails if the labels or the choice of today's daily entry use the forecast's offset
+    /// instead of the local zone: at UTC+3 (summer time), 23:30 at the forecast's +2 is
+    /// already 00:30 the next day.
+    #[test]
+    fn local_zone_not_forecast_offset() {
+        let now = MIDNIGHT + 86_400 - 1800;
+        let w = weather_in(&saved(BASE), "Kyiv", now, &plus(3)).unwrap();
+        assert_eq!((w.high, w.updated.as_str()), (2.0, "17:00"));
+        assert_eq!(w.hours[0].time, "01:00");
+        let w = weather_in(&saved(BASE), "Kyiv", now, &plus(2)).unwrap();
+        assert_eq!(w.high, 1.0);
     }
 
     #[test]
