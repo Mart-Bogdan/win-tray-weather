@@ -1,0 +1,18 @@
+{
+  "out_dir": "XXXXX/scratchpad/icons/sheet2",
+  "size": "1K",
+  "style": "Application icon for a Windows weather app in the same style as the reference image: flat fill colors, thick dark outlines, sticker-like, no gradients. Each icon is centered and fills most of its cell, leaving only a small even margin. Crisp clean edges. Every cell has one solid flat #FF00FF magenta background with no gradient, texture or shadow. No text, letters, numbers or signs anywhere. Avoid: magenta or pink inside the icon itself, drop shadows, extra objects.",
+  "images": [
+    {
+      "name": "sheet2",
+      "grid": "2x2",
+      "refs": ["./f_bold_outline.png"],
+      "cells": [
+        {"name": "big_256", "prompt": "The reference icon redrawn cleanly at full detail: a white cloud with a thick dark navy outline in front of a yellow-orange sun with pointed rays peeking from the upper right, a soft light-blue shade along the cloud's bottom. A clean 2-3 px white rim around the whole icon's outer edge."},
+        {"name": "mid_48_32", "prompt": "A simplified version of the reference icon for 48 and 32 pixel sizes: a white cloud made of two big round bumps with an extra-thick dark navy outline, in front of a plain round yellow-orange sun peeking from the upper right with only four or five short, thick, rounded rays. Fewer details, bolder shapes, no shading on the cloud. A clean white rim around the whole icon's outer edge."},
+        {"name": "small_24", "prompt": "Only the sun, no cloud: a round yellow-orange sun with a very thick black outline and six short, thick, blunt rays, also outlined in black, as bold as possible so it reads at 24 pixels. No white rim; the black outline sits directly on the magenta background."},
+        {"name": "small_16", "prompt": "Exactly the same sun design as the 24-pixel sun: only the sun, no cloud, a round yellow-orange sun with six short, blunt rays, but drawn even bolder for 16 pixels: an extra-thick black outline, a larger sun disc, and chunkier, shorter rays. No white rim; the black outline sits directly on the magenta background."}
+      ]
+    }
+  ]
+}

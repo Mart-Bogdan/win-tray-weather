@@ -1,0 +1,22 @@
+{
+  "out_dir": "XXXXX/scratchpad/icons/sheet1",
+  "size": "1K",
+  "style": "Application icon for a Windows weather app, centered in its cell with generous padding, crisp clean edges, a clean 2-3 px white outline around the whole icon, on one solid flat #FF00FF magenta background with no gradient, texture or shadow on the background. No text, letters, numbers or signs anywhere. Avoid: magenta or pink inside the icon itself, drop shadows on the background, extra objects.",
+  "images": [
+    {
+      "name": "sheet1",
+      "grid": "3x3",
+      "cells": [
+        {"name": "a_classic", "prompt": "A friendly white cloud in front, with a round golden-yellow sun peeking out from behind its top-right edge. Flat vector with subtle shading, classic 'partly cloudy' weather icon."},
+        {"name": "b_flat_minimal", "prompt": "Ultra-minimal flat icon: a plain yellow circle sun behind a simple white cloud made of three round bumps. No rays, no gradients, no outlines except the white rim, very bold simple shapes that stay readable at 16 pixels."},
+        {"name": "c_fluent", "prompt": "Windows 11 Fluent design style: a soft glossy white-to-light-grey gradient cloud with a gentle inner shadow, in front of a warm orange-to-yellow gradient sun peeking from the upper right. Smooth, modern, slightly three-dimensional."},
+        {"name": "d_tile_blue", "prompt": "A sky-blue rounded square app tile filling most of the cell, with a white cloud and a yellow sun peeking from behind its upper right drawn on the tile. Flat vector, bold simple shapes."},
+        {"name": "e_sun_rays", "prompt": "A bright yellow sun with short, thick, rounded rays radiating around it, half hidden behind a puffy white cloud in the lower left. Cheerful flat vector."},
+        {"name": "f_bold_outline", "prompt": "Cartoon icon with a thick dark navy outline around every shape: a white cloud in front of a yellow-orange sun peeking from the upper right. Flat fill colors, no gradients, sticker-like."},
+        {"name": "g_classic_left", "prompt": "A white cloud on the right side, with a round orange-yellow sun rising from behind its top-left edge. Flat vector with one soft shade on the cloud's underside."},
+        {"name": "h_tile_gradient", "prompt": "A rounded square app tile filled with a vertical sky gradient from deep blue at the top to light blue at the bottom, filling most of the cell; on it a white cloud with a yellow sun peeking from behind it. Clean modern flat vector."},
+        {"name": "i_flat_twotone", "prompt": "Flat two-tone icon: a white cloud with a light blue-grey shadow band along its bottom, in front of a solid warm yellow sun with no rays peeking from the upper right. Simple geometric shapes, bold and readable at small sizes."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bohdan Mart
+//
+// Windows resources compiled into tray-weather.exe by build.rs.
+// The icon with the lowest ID is the one Explorer shows for the exe.
+
+1 ICON "tray-weather.ico"

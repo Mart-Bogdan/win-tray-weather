@@ -17,6 +17,8 @@ All notable changes to tray-weather. The format follows
 - The coordinates the geocoder finds for a city name are remembered, so a city given in
   `settings.ini` without coordinates is looked up once instead of at every refresh, and
   works offline too.
+- The exe has its own icon (a cloud with the sun behind it), shown in Explorer, Task Manager
+  and the Startup apps list.
 
 ### Changed
 
