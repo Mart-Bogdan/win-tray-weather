@@ -30,6 +30,25 @@ between refreshes. It fetches every 20 minutes (configurable) on a short-lived t
 through Windows' own HTTP stack (WinHTTP), and lets Windows batch the timer with other
 wake-ups.
 
+## Install from a release
+
+No installer and no Rust needed: the app is a single exe.
+
+1. Download `tray-weather.exe` from the
+   [latest release](https://github.com/Mart-Bogdan/win-tray-weather/releases/latest).
+2. Move it to a folder where it can stay. The app starts with Windows from wherever the exe
+   is, so don't leave it in Downloads. For example, paste `%LOCALAPPDATA%\Programs` into
+   Explorer's address bar (if Explorer can't find it, paste `%LOCALAPPDATA%` and create a
+   `Programs` folder there), create a `tray-weather` folder in it and move the exe there.
+3. Double-click it. The temperature appears in the system tray.
+
+The exe isn't code-signed, so on the first start Windows may show
+**Windows protected your PC**. Click **More info**, then **Run anyway**. Your browser may
+also ask whether to keep the download.
+
+To update, choose **Exit** in the tray menu, replace the exe with the new one and start it
+again.
+
 ## Build and install
 
 Requires Rust (the MSVC toolchain).
