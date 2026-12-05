@@ -50,9 +50,16 @@ fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=assets/icon/tray-weather.ico");
 
-    // `new()` already fills both version strings with the full package version and the
-    // numeric FILEVERSION/PRODUCTVERSION with MAJOR.MINOR.PATCH.0.
+    // `new()` fills the numeric FILEVERSION/PRODUCTVERSION with MAJOR.MINOR.PATCH.0.
     let mut res = WindowsResource::new();
+
+    // The version strings keep the full package version, suffix included (`0.2.0-dev`). Set
+    // here rather than left to `new()`'s defaults, which
+    // <https://github.com/BenjaminRi/winresource/pull/50> would turn into the four-part
+    // `0.2.0.0`.
+    let version = env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    set_text(&mut res, "FileVersion", &version);
+    set_text(&mut res, "ProductVersion", &version);
 
     // Absolute, so the icon doesn't rely on winresource passing the crate root to rc.exe as an
     // include path.
@@ -108,7 +115,6 @@ fn main() {
             res.set_version_info(VersionInfo::FILEFLAGS, VersionInfo::VS_FF_PRERELEASE);
         } else {
             // VS_FF_PRIVATEBUILD requires the PrivateBuild string to be set.
-            let version = env::var("CARGO_PKG_VERSION").unwrap_or_default();
             set_text(&mut res, "PrivateBuild", &version);
             res.set_version_info(VersionInfo::FILEFLAGS, VersionInfo::VS_FF_PRIVATEBUILD);
         }
