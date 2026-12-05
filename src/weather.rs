@@ -83,7 +83,10 @@ pub fn fetch(s: &Settings, known: Option<(f64, f64)>) -> Result<Saved, String> {
     let body = http_get("api.open-meteo.com", &path)?;
     let forecast: Value = serde_json::from_slice(&body).map_err(|e| format!("bad forecast JSON: {e}"))?;
     if forecast["error"].as_bool() == Some(true) {
-        return Err(format!("Open-Meteo: {}", forecast["reason"].as_str().unwrap_or("error")));
+        return Err(format!(
+            "Open-Meteo: {}",
+            forecast["reason"].as_str().unwrap_or("error")
+        ));
     }
     let saved = Saved {
         fetched_at: unix_now(),
@@ -99,7 +102,10 @@ pub fn fetch(s: &Settings, known: Option<(f64, f64)>) -> Result<Saved, String> {
 }
 
 fn geocode(city: &str) -> Result<(f64, f64), String> {
-    let path = format!("/v1/search?name={}&count=1&language=en&format=json", percent_encode(city));
+    let path = format!(
+        "/v1/search?name={}&count=1&language=en&format=json",
+        percent_encode(city)
+    );
     let body = http_get("geocoding-api.open-meteo.com", &path)?;
     let v: Value = serde_json::from_slice(&body).map_err(|e| format!("bad geocoding JSON: {e}"))?;
     let r = &v["results"][0];
@@ -126,7 +132,10 @@ fn weather_in<Tz: TimeZone>(sv: &Saved, place: &str, now: i64, tz: &Tz) -> Resul
     let h = &v["hourly"];
     let num = |x: &Value, what: &str| x.as_f64().ok_or_else(|| format!("forecast has no {what}"));
     let local = |t: i64| tz.timestamp_opt(t, 0).single();
-    let hhmm = |t: Option<i64>| t.and_then(local).map_or("?".into(), |l| format!("{:02}:{:02}", l.hour(), l.minute()));
+    let hhmm = |t: Option<i64>| {
+        t.and_then(local)
+            .map_or("?".into(), |l| format!("{:02}:{:02}", l.hour(), l.minute()))
+    };
 
     // Hourly entries are one per UTC hour, unaffected by clock changes.
     let times = h["time"].as_array().ok_or("forecast has no hours")?;
@@ -141,8 +150,11 @@ fn weather_in<Tz: TimeZone>(sv: &Saved, place: &str, now: i64, tz: &Tz) -> Resul
     let day = d["time"]
         .as_array()
         .and_then(|days| {
-            days.iter()
-                .position(|t| t.as_i64().and_then(|t| local(t + 12 * 3600)).is_some_and(|l| l.date_naive() == today))
+            days.iter().position(|t| {
+                t.as_i64()
+                    .and_then(|t| local(t + 12 * 3600))
+                    .is_some_and(|l| l.date_naive() == today)
+            })
         })
         .ok_or("the saved forecast has run out")?;
 
@@ -201,26 +213,55 @@ impl Drop for Handle {
 }
 
 fn check(ok: bool, what: &str) -> Result<(), String> {
-    if ok { Ok(()) } else { Err(format!("{what} failed (WinHTTP error {})", unsafe { GetLastError() })) }
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("{what} failed (WinHTTP error {})", unsafe { GetLastError() }))
+    }
 }
 
 /// HTTPS GET with WinHTTP: the system's TLS and proxy settings, no extra dependencies.
 fn http_get(host: &str, path: &str) -> Result<Vec<u8>, String> {
     unsafe {
         let agent = wide(concat!("tray-weather/", env!("CARGO_PKG_VERSION")));
-        let session = Handle(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0));
+        let session = Handle(WinHttpOpen(
+            agent.as_ptr(),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            null(),
+            null(),
+            0,
+        ));
         check(!session.0.is_null(), "WinHttpOpen")?;
         // resolve, connect, send, receive (ms)
         WinHttpSetTimeouts(session.0, 10_000, 10_000, 10_000, 15_000);
         let host_w = wide(host);
-        let conn = Handle(WinHttpConnect(session.0, host_w.as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0));
+        let conn = Handle(WinHttpConnect(
+            session.0,
+            host_w.as_ptr(),
+            INTERNET_DEFAULT_HTTPS_PORT,
+            0,
+        ));
         check(!conn.0.is_null(), "connecting")?;
         let verb = wide("GET");
         let path_w = wide(path);
-        let req = Handle(WinHttpOpenRequest(conn.0, verb.as_ptr(), path_w.as_ptr(), null(), null(), null(), WINHTTP_FLAG_SECURE));
+        let req = Handle(WinHttpOpenRequest(
+            conn.0,
+            verb.as_ptr(),
+            path_w.as_ptr(),
+            null(),
+            null(),
+            null(),
+            WINHTTP_FLAG_SECURE,
+        ));
         check(!req.0.is_null(), "WinHttpOpenRequest")?;
-        check(WinHttpSendRequest(req.0, null(), 0, null(), 0, 0, 0) != 0, &format!("request to {host}"))?;
-        check(WinHttpReceiveResponse(req.0, std::ptr::null_mut()) != 0, &format!("response from {host}"))?;
+        check(
+            WinHttpSendRequest(req.0, null(), 0, null(), 0, 0, 0) != 0,
+            &format!("request to {host}"),
+        )?;
+        check(
+            WinHttpReceiveResponse(req.0, std::ptr::null_mut()) != 0,
+            &format!("response from {host}"),
+        )?;
         let mut status: u32 = 0;
         let mut len = 4u32;
         check(
@@ -238,7 +279,10 @@ fn http_get(host: &str, path: &str) -> Result<Vec<u8>, String> {
         let mut buf = vec![0u8; 16 * 1024];
         loop {
             let mut got = 0u32;
-            check(WinHttpReadData(req.0, buf.as_mut_ptr().cast(), buf.len() as u32, &mut got) != 0, "reading the response")?;
+            check(
+                WinHttpReadData(req.0, buf.as_mut_ptr().cast(), buf.len() as u32, &mut got) != 0,
+                "reading the response",
+            )?;
             if got == 0 {
                 break;
             }
@@ -249,7 +293,10 @@ fn http_get(host: &str, path: &str) -> Result<Vec<u8>, String> {
         }
         if status != 200 {
             let text = String::from_utf8_lossy(&body);
-            return Err(format!("{host} answered HTTP {status}: {}", text.chars().take(120).collect::<String>()));
+            return Err(format!(
+                "{host} answered HTTP {status}: {}",
+                text.chars().take(120).collect::<String>()
+            ));
         }
         Ok(body)
     }
@@ -393,7 +440,10 @@ mod tests {
     fn old_download_shows_the_forecast_for_this_hour() {
         let w = weather_at(&saved(BASE + 1800), "Kyiv", BASE + 5 * 3600 + 10).unwrap();
         assert!(w.cached);
-        assert_eq!((w.temp, w.feels, w.wind, w.gusts, w.humidity), (5.0, 1.0, 2.0, 4.0, 80.0));
+        assert_eq!(
+            (w.temp, w.feels, w.wind, w.gusts, w.humidity),
+            (5.0, 1.0, 2.0, 4.0, 80.0)
+        );
         assert_eq!(w.hours[0].time, "22:00");
         assert_eq!(w.high, 1.0);
     }

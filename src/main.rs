@@ -105,7 +105,11 @@ fn cache_dot(a: &App) -> Option<icon::Dot> {
         return None;
     }
     let age = a.saved.as_ref().map_or(0, |sv| cache::unix_now() - sv.fetched_at);
-    Some(if age > OLD_CACHE_SECS { icon::Dot::Red } else { icon::Dot::Gray })
+    Some(if age > OLD_CACHE_SECS {
+        icon::Dot::Red
+    } else {
+        icon::Dot::Gray
+    })
 }
 
 /// Derives what to show now from the saved forecast, if it is for the current settings.
@@ -154,11 +158,29 @@ fn main() {
 
         let inst = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(null());
         let class = wide("TrayWeatherHidden");
-        let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: class.as_ptr(), ..std::mem::zeroed() };
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(wndproc),
+            hInstance: inst,
+            lpszClassName: class.as_ptr(),
+            ..std::mem::zeroed()
+        };
         RegisterClassW(&wc);
         // A hidden top-level window (not message-only) so it receives the TaskbarCreated
         // broadcast and power notifications.
-        let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), WS_OVERLAPPED, 0, 0, 0, 0, null_mut(), null_mut(), inst, null());
+        let hwnd = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            class.as_ptr(),
+            WS_OVERLAPPED,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            inst,
+            null(),
+        );
         let tc = wide("TaskbarCreated");
         APP.with_borrow_mut(|a| {
             *a = Some(App {
@@ -219,7 +241,12 @@ fn icon_size() -> i32 {
 }
 
 fn taskbar_is_light() -> bool {
-    autostart::hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme").unwrap_or(0) != 0
+    autostart::hkcu_dword(
+        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "SystemUsesLightTheme",
+    )
+    .unwrap_or(0)
+        != 0
 }
 
 /// Redraws the icon and tooltip from the current state and hands them to the shell.
@@ -297,13 +324,21 @@ fn tooltip(a: &App) -> String {
         ),
         None => format!("{}\n{status}", a.settings.city),
     };
-    let settings = if a.settings_error.is_some() { "\nsettings.ini has an error (click for details)" } else { "" };
+    let settings = if a.settings_error.is_some() {
+        "\nsettings.ini has an error (click for details)"
+    } else {
+        ""
+    };
     let short = format!("{base}{settings}");
     let Some((_, e)) = &a.error else {
         return short;
     };
     let full = format!("{base}\n{e}{settings}");
-    if full.encode_utf16().count() <= 127 { full } else { short }
+    if full.encode_utf16().count() <= 127 {
+        full
+    } else {
+        short
+    }
 }
 
 fn popup_content(a: &App) -> popup::Content {
@@ -314,9 +349,17 @@ fn popup_content(a: &App) -> popup::Content {
             c.big = format!("{}  {}", deg(w.temp), describe(w.code));
             let u = unit_label(&w.wind_unit);
             c.lines.push(format!("Feels like {}", deg(w.feels)));
-            c.lines.push(format!("Wind {:.0} {u} {}, gusts {:.0} {u}", w.wind, compass(w.wind_dir), w.gusts));
+            c.lines.push(format!(
+                "Wind {:.0} {u} {}, gusts {:.0} {u}",
+                w.wind,
+                compass(w.wind_dir),
+                w.gusts
+            ));
             c.lines.push(format!("Humidity {:.0}%", w.humidity));
-            let precip = w.precip_max.map(|p| format!(", precipitation {p:.0}%")).unwrap_or_default();
+            let precip = w
+                .precip_max
+                .map(|p| format!(", precipitation {p:.0}%"))
+                .unwrap_or_default();
             c.lines.push(format!("Today {} / {}{precip}", deg(w.high), deg(w.low)));
             c.lines.push(format!("Sunrise {}, sunset {}", w.sunrise, w.sunset));
             for h in &w.hours {
@@ -337,7 +380,11 @@ fn popup_content(a: &App) -> popup::Content {
         }
         None => {
             c.title = a.settings.city.clone();
-            c.big = if a.fetching { "Loading\u{2026}".into() } else { "No data".into() };
+            c.big = if a.fetching {
+                "Loading\u{2026}".into()
+            } else {
+                "No data".into()
+            };
         }
     }
     if let Some((t, e)) = &a.error {
@@ -427,7 +474,11 @@ fn on_fetched(s: Settings, r: Result<Saved, String>) {
         // it once it has run out.
         refresh_weather(a);
         let every = a.settings.refresh_minutes as f64;
-        let delay = if a.fails == 0 { every } else { [1.0f64, 2.0, 5.0, 10.0][(a.fails as usize - 1).min(3)].min(every) };
+        let delay = if a.fails == 0 {
+            every
+        } else {
+            [1.0f64, 2.0, 5.0, 10.0][(a.fails as usize - 1).min(3)].min(every)
+        };
         (a.hwnd, a.refetch || stale, delay)
     });
     update_icon();
@@ -440,13 +491,28 @@ fn on_fetched(s: Settings, r: Result<Saved, String>) {
 }
 
 fn icon_rect(hwnd: HWND) -> RECT {
-    let id = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: hwnd, uID: ICON_ID, guidItem: unsafe { std::mem::zeroed() } };
-    let mut rc = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let id = NOTIFYICONIDENTIFIER {
+        cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        hWnd: hwnd,
+        uID: ICON_ID,
+        guidItem: unsafe { std::mem::zeroed() },
+    };
+    let mut rc = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
     if unsafe { Shell_NotifyIconGetRect(&id, &mut rc) } != 0 {
         // Overflow area closed, or no answer: use the mouse position.
         let mut p = POINT { x: 0, y: 0 };
         unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) };
-        rc = RECT { left: p.x, top: p.y, right: p.x + 1, bottom: p.y + 1 };
+        rc = RECT {
+            left: p.x,
+            top: p.y,
+            right: p.x + 1,
+            bottom: p.y + 1,
+        };
     }
     rc
 }
@@ -471,24 +537,52 @@ fn show_menu(hwnd: HWND) {
         for (i, (name, _, _)) in settings::PRESETS.iter().enumerate() {
             let on = name.eq_ignore_ascii_case(&city);
             known |= on;
-            AppendMenuW(cities, MF_STRING | if on { MF_CHECKED } else { 0 }, CMD_CITY + i, wide(name).as_ptr());
+            AppendMenuW(
+                cities,
+                MF_STRING | if on { MF_CHECKED } else { 0 },
+                CMD_CITY + i,
+                wide(name).as_ptr(),
+            );
         }
         if !known {
-            AppendMenuW(cities, MF_STRING | MF_CHECKED | MF_GRAYED, 0, wide(&format!("{city} (from settings.ini)")).as_ptr());
+            AppendMenuW(
+                cities,
+                MF_STRING | MF_CHECKED | MF_GRAYED,
+                0,
+                wide(&format!("{city} (from settings.ini)")).as_ptr(),
+            );
         }
         AppendMenuW(cities, MF_SEPARATOR, 0, null());
-        AppendMenuW(cities, MF_STRING, CMD_SETTINGS, wide("Other city: edit settings\u{2026}").as_ptr());
+        AppendMenuW(
+            cities,
+            MF_STRING,
+            CMD_SETTINGS,
+            wide("Other city: edit settings\u{2026}").as_ptr(),
+        );
         AppendMenuW(m, MF_STRING, CMD_REFRESH, wide("Refresh now").as_ptr());
         AppendMenuW(m, MF_POPUP, cities as usize, wide("City").as_ptr());
         AppendMenuW(m, MF_STRING, CMD_SETTINGS, wide("Edit settings\u{2026}").as_ptr());
-        AppendMenuW(m, MF_STRING | if auto { MF_CHECKED } else { 0 }, CMD_AUTOSTART, wide("Start with Windows").as_ptr());
+        AppendMenuW(
+            m,
+            MF_STRING | if auto { MF_CHECKED } else { 0 },
+            CMD_AUTOSTART,
+            wide("Start with Windows").as_ptr(),
+        );
         AppendMenuW(m, MF_SEPARATOR, 0, null());
         AppendMenuW(m, MF_STRING, CMD_ABOUT, wide("About").as_ptr());
         AppendMenuW(m, MF_STRING, CMD_EXIT, wide("Exit").as_ptr());
         let mut p = POINT { x: 0, y: 0 };
         GetCursorPos(&mut p);
         SetForegroundWindow(hwnd); // so the menu closes when clicking elsewhere
-        let cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, p.x, p.y, 0, hwnd, null()) as usize;
+        let cmd = TrackPopupMenu(
+            m,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
+            p.x,
+            p.y,
+            0,
+            hwnd,
+            null(),
+        ) as usize;
         PostMessageW(hwnd, WM_NULL, 0, 0);
         DestroyMenu(m); // also destroys the submenu
         run_command(hwnd, cmd);
@@ -500,7 +594,11 @@ fn run_command(hwnd: HWND, cmd: usize) {
         CMD_REFRESH => start_fetch(),
         CMD_SETTINGS => open_settings(),
         CMD_AUTOSTART => {
-            let r = if autostart::current().is_some() { autostart::disable() } else { autostart::enable() };
+            let r = if autostart::current().is_some() {
+                autostart::disable()
+            } else {
+                autostart::enable()
+            };
             if let Err(e) = r {
                 app(|a| a.settings_error = Some(e));
                 update_icon();
@@ -542,9 +640,24 @@ fn open_settings() {
     }
     let mut cmd = wide(&format!("notepad.exe \"{}\"", settings::path().display()));
     unsafe {
-        let si = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..std::mem::zeroed() };
+        let si = STARTUPINFOW {
+            cb: size_of::<STARTUPINFOW>() as u32,
+            ..std::mem::zeroed()
+        };
         let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
-        if CreateProcessW(null(), cmd.as_mut_ptr(), null(), null(), 0, 0, null(), null(), &si, &mut pi) != 0 {
+        if CreateProcessW(
+            null(),
+            cmd.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            0,
+            null(),
+            null(),
+            &si,
+            &mut pi,
+        ) != 0
+        {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
         }
@@ -562,11 +675,21 @@ mod tests {
     fn live_popup() {
         let s = Settings::default();
         let sv = weather::fetch(&s, None).expect("fetch");
-        let lviv = Settings { city: "Lviv".into(), coords: None, ..Settings::default() };
+        let lviv = Settings {
+            city: "Lviv".into(),
+            coords: None,
+            ..Settings::default()
+        };
         let geo = weather::fetch(&lviv, None).expect("fetch with geocoding");
         assert!(geo.geocoded && geo.matches(&lviv));
         let gw = weather::weather_at(&geo, "Lviv", geo.fetched_at).unwrap();
-        println!("geocoded Lviv ({}, {}): {} {}", geo.lat, geo.lon, deg(gw.temp), describe(gw.code));
+        println!(
+            "geocoded Lviv ({}, {}): {} {}",
+            geo.lat,
+            geo.lon,
+            deg(gw.temp),
+            describe(gw.code)
+        );
         // As if the network went down three hours later.
         let later = weather::weather_at(&sv, &s.city, sv.fetched_at + 3 * 3600).expect("cached hour");
         println!("from cache 3 h later: {} {}", deg(later.temp), describe(later.code));
@@ -598,7 +721,10 @@ mod tests {
         // Offline with the cached forecast: the tooltip must still fit.
         a.weather = Some(later);
         a.live = false;
-        a.error = Some((now_hhmm(), "request to api.open-meteo.com failed (WinHTTP error 12007)".into()));
+        a.error = Some((
+            now_hhmm(),
+            "request to api.open-meteo.com failed (WinHTTP error 12007)".into(),
+        ));
         let tip = tooltip(&a);
         println!("offline tooltip ({} UTF-16 units):\n{tip}", tip.encode_utf16().count());
         assert!(tip.encode_utf16().count() < 128);

@@ -69,7 +69,13 @@ pub fn show() {
             return;
         }
         init_controls();
-        DialogBoxParamW(GetModuleHandleW(null()), IDD_ABOUT as PCWSTR, null_mut(), Some(dlgproc), 0);
+        DialogBoxParamW(
+            GetModuleHandleW(null()),
+            IDD_ABOUT as PCWSTR,
+            null_mut(),
+            Some(dlgproc),
+            0,
+        );
     }
 }
 
@@ -140,7 +146,14 @@ unsafe extern "system" fn dlgproc(dialog: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 if link && (hdr.code == NM_CLICK || hdr.code == NM_RETURN) {
                     // Opens the link in the default browser, a separate process.
                     let item = &(*(lp as *const NMLINK)).item;
-                    ShellExecuteW(dialog, wide("open").as_ptr(), item.szUrl.as_ptr(), null(), null(), SW_SHOWNORMAL);
+                    ShellExecuteW(
+                        dialog,
+                        wide("open").as_ptr(),
+                        item.szUrl.as_ptr(),
+                        null(),
+                        null(),
+                        SW_SHOWNORMAL,
+                    );
                 }
                 1
             }
@@ -177,13 +190,39 @@ mod tests {
             init_controls();
             // A never-shown window renders blank, so the dialog is shown off-screen. The hidden
             // owner keeps it off the taskbar.
-            let owner = CreateWindowExW(0, wide("STATIC").as_ptr(), null(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), null_mut(), null());
+            let owner = CreateWindowExW(
+                0,
+                wide("STATIC").as_ptr(),
+                null(),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null(),
+            );
             let dialog = CreateDialogParamW(GetModuleHandleW(null()), IDD_ABOUT as PCWSTR, owner, Some(dlgproc), 0);
             assert!(!dialog.is_null(), "CreateDialogParamW failed: error {}", GetLastError());
-            SetWindowPos(dialog, null_mut(), -32000, -32000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            SetWindowPos(
+                dialog,
+                null_mut(),
+                -32000,
+                -32000,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
             UpdateWindow(dialog);
 
-            let mut rc = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            let mut rc = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
             GetWindowRect(dialog, &mut rc);
             let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
             let screen = GetDC(null_mut());
@@ -217,7 +256,12 @@ mod tests {
 
             let mut modules = [null_mut(); 1024];
             let mut needed = 0;
-            K32EnumProcessModules(GetCurrentProcess(), modules.as_mut_ptr(), size_of_val(&modules) as u32, &mut needed);
+            K32EnumProcessModules(
+                GetCurrentProcess(),
+                modules.as_mut_ptr(),
+                size_of_val(&modules) as u32,
+                &mut needed,
+            );
             let count = needed as usize / size_of::<HMODULE>();
             let gpu: Vec<String> = modules[..count.min(modules.len())]
                 .iter()

@@ -34,12 +34,19 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let (city, lat, lon) = PRESETS[0];
-        Settings { city: city.into(), coords: Some((lat, lon)), refresh_minutes: 20, wind_unit: "ms".into() }
+        Settings {
+            city: city.into(),
+            coords: Some((lat, lon)),
+            refresh_minutes: 20,
+            wind_unit: "ms".into(),
+        }
     }
 }
 
 pub fn dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join("tray-weather")
 }
 
@@ -57,7 +64,10 @@ pub fn load() -> Result<Option<Settings>, String> {
     };
     let text = String::from_utf8_lossy(&bytes);
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let mut s = Settings { coords: None, ..Settings::default() };
+    let mut s = Settings {
+        coords: None,
+        ..Settings::default()
+    };
     let (mut lat, mut lon) = (None, None);
     for (n, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or("").trim();
@@ -68,7 +78,10 @@ pub fn load() -> Result<Option<Settings>, String> {
             return Err(format!("settings.ini line {}: expected key = value", n + 1));
         };
         let (k, v) = (k.trim().to_ascii_lowercase(), v.trim());
-        let num = |v: &str| v.parse::<f64>().map_err(|_| format!("settings.ini line {}: {k} is not a number", n + 1));
+        let num = |v: &str| {
+            v.parse::<f64>()
+                .map_err(|_| format!("settings.ini line {}: {k} is not a number", n + 1))
+        };
         match k.as_str() {
             "city" => s.city = v.to_string(),
             "latitude" => lat = Some(num(v)?),
@@ -77,7 +90,10 @@ pub fn load() -> Result<Option<Settings>, String> {
             "wind_unit" => {
                 let u = v.to_ascii_lowercase();
                 if !["ms", "kmh", "mph", "kn"].contains(&u.as_str()) {
-                    return Err(format!("settings.ini line {}: wind_unit must be ms, kmh, mph or kn", n + 1));
+                    return Err(format!(
+                        "settings.ini line {}: wind_unit must be ms, kmh, mph or kn",
+                        n + 1
+                    ));
                 }
                 s.wind_unit = u;
             }

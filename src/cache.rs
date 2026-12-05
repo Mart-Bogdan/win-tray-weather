@@ -48,16 +48,18 @@ impl Saved {
         match s.coords {
             Some(c) => Some(c),
             // Full Unicode lowercase, so "київ" matches "Київ".
-            None => (self.geocoded && self.city.to_lowercase() == s.city.to_lowercase()).then_some((self.lat, self.lon)),
+            None => {
+                (self.geocoded && self.city.to_lowercase() == s.city.to_lowercase()).then_some((self.lat, self.lon))
+            }
         }
     }
 
     /// This forecast is for the place and wind unit `s` asks for.
     pub fn matches(&self, s: &Settings) -> bool {
         self.wind_unit == s.wind_unit
-            && self
-                .coords_for(s)
-                .is_some_and(|(lat, lon)| (lat - self.lat).abs() < SAME_PLACE_DEG && (lon - self.lon).abs() < SAME_PLACE_DEG)
+            && self.coords_for(s).is_some_and(|(lat, lon)| {
+                (lat - self.lat).abs() < SAME_PLACE_DEG && (lon - self.lon).abs() < SAME_PLACE_DEG
+            })
     }
 
     fn to_json(&self) -> Value {
@@ -90,11 +92,16 @@ impl Saved {
 }
 
 pub fn unix_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join("tray-weather")
 }
 
@@ -131,7 +138,11 @@ mod tests {
     }
 
     fn settings(city: &str, coords: Option<(f64, f64)>) -> Settings {
-        Settings { city: city.into(), coords, ..Settings::default() }
+        Settings {
+            city: city.into(),
+            coords,
+            ..Settings::default()
+        }
     }
 
     #[test]
@@ -146,7 +157,10 @@ mod tests {
 
     #[test]
     fn coords_match_despite_last_digit_noise() {
-        let sv = Saved { lat: 46.482_500_000_000_01, ..saved("Odesa", false) };
+        let sv = Saved {
+            lat: 46.482_500_000_000_01,
+            ..saved("Odesa", false)
+        };
         assert!(sv.matches(&settings("Odesa", Some((46.4825, 30.72)))));
         assert!(!sv.matches(&settings("Odesa", Some((46.4826, 30.72)))));
     }
@@ -162,7 +176,10 @@ mod tests {
     #[test]
     fn wind_unit_must_match() {
         let sv = saved("Odesa", true);
-        let s = Settings { wind_unit: "kmh".into(), ..settings("Odesa", None) };
+        let s = Settings {
+            wind_unit: "kmh".into(),
+            ..settings("Odesa", None)
+        };
         assert!(!sv.matches(&s));
     }
 
@@ -170,6 +187,9 @@ mod tests {
     fn json_round_trip() {
         let sv = saved("Odesa", true);
         let back = Saved::from_json(&sv.to_json()).unwrap();
-        assert_eq!((back.city, back.lat, back.lon, back.geocoded), ("Odesa".into(), 46.48, 30.72, true));
+        assert_eq!(
+            (back.city, back.lat, back.lon, back.geocoded),
+            ("Odesa".into(), 46.48, 30.72, true)
+        );
     }
 }

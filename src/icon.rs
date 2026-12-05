@@ -46,7 +46,12 @@ impl Dot {
 
 /// `size`: icon edge in pixels; `light`: the taskbar is light, so draw dark text.
 pub fn render(text: &str, size: i32, light: bool, dot: Option<Dot>) -> HICON {
-    let px = compose(&choose(text, size), size, if light { 0x00_00_00 } else { 0xFF_FF_FF }, dot);
+    let px = compose(
+        &choose(text, size),
+        size,
+        if light { 0x00_00_00 } else { 0xFF_FF_FF },
+        dot,
+    );
     make_icon(&px, size)
 }
 
@@ -139,15 +144,38 @@ fn draw_text(text: &str, font_h: i32, w: i32, h: i32) -> (Vec<u8>, i32, i32) {
         let old_bmp = SelectObject(dc, bmp);
         let face = wide("Segoe UI");
         let font = CreateFontW(
-            -font_h, 0, 0, 0, 700, 0, 0, 0, DEFAULT_CHARSET as u32, OUT_TT_PRECIS as u32,
-            CLIP_DEFAULT_PRECIS as u32, ANTIALIASED_QUALITY as u32, 0, face.as_ptr(),
+            -font_h,
+            0,
+            0,
+            0,
+            700,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as u32,
+            OUT_TT_PRECIS as u32,
+            CLIP_DEFAULT_PRECIS as u32,
+            ANTIALIASED_QUALITY as u32,
+            0,
+            face.as_ptr(),
         );
         let old_font = SelectObject(dc, font);
         SetTextColor(dc, 0xFF_FF_FF);
         SetBkMode(dc, TRANSPARENT as i32);
         let t: Vec<u16> = text.encode_utf16().collect();
-        let mut rc = RECT { left: 0, top: 0, right: w, bottom: h };
-        DrawTextW(dc, t.as_ptr(), t.len() as i32, &mut rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        let mut rc = RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        DrawTextW(
+            dc,
+            t.as_ptr(),
+            t.len() as i32,
+            &mut rc,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+        );
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);
         let cov = px.chunks_exact(4).map(|p| p[0].max(p[1]).max(p[2])).collect();
@@ -259,7 +287,13 @@ fn make_icon(pixels: &[[u8; 4]], size: i32) -> HICON {
         // all-zero mask just has to be defined.
         let mask_bits = vec![0u8; (((size + 15) / 16) * 2 * size) as usize];
         let mask = CreateBitmap(size, size, 1, 1, mask_bits.as_ptr().cast());
-        let info = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
+        let info = ICONINFO {
+            fIcon: 1,
+            xHotspot: 0,
+            yHotspot: 0,
+            hbmMask: mask,
+            hbmColor: color,
+        };
         let icon = CreateIconIndirect(&info);
         DeleteObject(mask);
         DeleteObject(color);

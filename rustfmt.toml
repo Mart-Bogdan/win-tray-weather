@@ -1,0 +1,2 @@
+# Read by `cargo fmt`. Everything else is rustfmt's default.
+max_width = 120

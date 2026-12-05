@@ -38,7 +38,15 @@ pub fn current() -> Option<String> {
     let mut buf = vec![0u16; 32768];
     let mut len = (buf.len() * 2) as u32;
     let r = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut len)
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+        )
     };
     if r != ERROR_SUCCESS {
         return None;
@@ -51,9 +59,20 @@ pub fn enable() -> Result<(), String> {
     let (key, name) = (wide(RUN), wide(NAME));
     let cmd = wide(&command());
     let r = unsafe {
-        RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, cmd.as_ptr().cast(), (cmd.len() * 2) as u32)
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            REG_SZ,
+            cmd.as_ptr().cast(),
+            (cmd.len() * 2) as u32,
+        )
     };
-    if r == ERROR_SUCCESS { Ok(()) } else { Err(format!("couldn't add the startup entry (error {r})")) }
+    if r == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(format!("couldn't add the startup entry (error {r})"))
+    }
 }
 
 pub fn disable() -> Result<(), String> {
@@ -72,7 +91,15 @@ pub fn hkcu_dword(subkey: &str, value: &str) -> Option<u32> {
     let mut data = 0u32;
     let mut len = 4u32;
     let r = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&mut data as *mut u32).cast(), &mut len)
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            k.as_ptr(),
+            v.as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            (&mut data as *mut u32).cast(),
+            &mut len,
+        )
     };
     (r == ERROR_SUCCESS).then_some(data)
 }

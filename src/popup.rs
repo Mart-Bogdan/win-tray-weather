@@ -115,12 +115,23 @@ fn ensure_window() -> HWND {
             class.as_ptr(),
             class.as_ptr(),
             WS_POPUP,
-            0, 0, 10, 10,
-            null_mut(), null_mut(), inst, std::ptr::null(),
+            0,
+            0,
+            10,
+            10,
+            null_mut(),
+            null_mut(),
+            inst,
+            std::ptr::null(),
         );
         // Windows 11: small rounded corners (ignored on Windows 10).
         let pref: u32 = 3; // DWMWCP_ROUNDSMALL
-        DwmSetWindowAttribute(h, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, (&pref as *const u32).cast(), 4);
+        DwmSetWindowAttribute(
+            h,
+            33, /* DWMWA_WINDOW_CORNER_PREFERENCE */
+            (&pref as *const u32).cast(),
+            4,
+        );
         HWND_.set(h);
         h
     }
@@ -170,14 +181,25 @@ struct Colors {
 }
 
 fn colors() -> Colors {
-    let light = crate::autostart::hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme")
-        .unwrap_or(1)
+    let light = crate::autostart::hkcu_dword(
+        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "AppsUseLightTheme",
+    )
+    .unwrap_or(1)
         != 0;
     // COLORREF is 0x00BBGGRR.
     if light {
-        Colors { bg: 0xF9F9F9, fg: 0x1A1A1A, dim: 0x5F5F5F }
+        Colors {
+            bg: 0xF9F9F9,
+            fg: 0x1A1A1A,
+            dim: 0x5F5F5F,
+        }
     } else {
-        Colors { bg: 0x2C2C2C, fg: 0xFFFFFF, dim: 0xB4B4B4 }
+        Colors {
+            bg: 0x2C2C2C,
+            fg: 0xFFFFFF,
+            dim: 0xB4B4B4,
+        }
     }
 }
 
@@ -187,8 +209,20 @@ fn font(pt10: i32, weight: i32, dpi: u32) -> HFONT {
     let face = wide("Segoe UI");
     unsafe {
         CreateFontW(
-            -px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, OUT_TT_PRECIS as u32,
-            CLIP_DEFAULT_PRECIS as u32, CLEARTYPE_QUALITY as u32, 0, face.as_ptr(),
+            -px,
+            0,
+            0,
+            0,
+            weight,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as u32,
+            OUT_TT_PRECIS as u32,
+            CLIP_DEFAULT_PRECIS as u32,
+            CLEARTYPE_QUALITY as u32,
+            0,
+            face.as_ptr(),
         )
     }
 }
@@ -301,12 +335,29 @@ pub fn render_to_file(c: &Content, dpi: u32, light: bool, path: &std::path::Path
         let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
         let old = SelectObject(dc, bmp);
         let colors = if light {
-            Colors { bg: 0xF9F9F9, fg: 0x1A1A1A, dim: 0x5F5F5F }
+            Colors {
+                bg: 0xF9F9F9,
+                fg: 0x1A1A1A,
+                dim: 0x5F5F5F,
+            }
         } else {
-            Colors { bg: 0x2C2C2C, fg: 0xFFFFFF, dim: 0xB4B4B4 }
+            Colors {
+                bg: 0x2C2C2C,
+                fg: 0xFFFFFF,
+                dim: 0xB4B4B4,
+            }
         };
         let brush = CreateSolidBrush(colors.bg);
-        FillRect(dc, &RECT { left: 0, top: 0, right: w, bottom: h }, brush);
+        FillRect(
+            dc,
+            &RECT {
+                left: 0,
+                top: 0,
+                right: w,
+                bottom: h,
+            },
+            brush,
+        );
         DeleteObject(brush);
         paint(dc, dpi, c, Some(&colors));
         GdiFlush();
@@ -329,7 +380,12 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let mut ps: PAINTSTRUCT = std::mem::zeroed();
                 let dc = BeginPaint(h, &mut ps);
                 let c = colors();
-                let mut rc = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                let mut rc = RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
                 GetClientRect(h, &mut rc);
                 let brush = CreateSolidBrush(c.bg);
                 FillRect(dc, &rc, brush);

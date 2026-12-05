@@ -77,7 +77,10 @@ fn main() {
     // about.rc includes <windows.h>, which rc.exe finds only in the Windows SDK's include
     // directories. rc.exe's preprocessor takes the forward slashes as they are.
     res.add_toolkit_include(true);
-    res.append_rc_content(&format!("#include \"{}/assets/about.rc\"", manifest_dir.replace('\\', "/")));
+    res.append_rc_content(&format!(
+        "#include \"{}/assets/about.rc\"",
+        manifest_dir.replace('\\', "/")
+    ));
 
     set_text(&mut res, "FileDescription", DISPLAY_NAME);
     set_text(&mut res, "ProductName", DISPLAY_NAME);
@@ -95,7 +98,11 @@ fn main() {
         .filter(|author| !author.is_empty())
         .collect::<Vec<_>>()
         .join(", ");
-    let holders = if authors.is_empty() { String::new() } else { format!("Copyright (C) {COPYRIGHT_YEARS} {authors}") };
+    let holders = if authors.is_empty() {
+        String::new()
+    } else {
+        format!("Copyright (C) {COPYRIGHT_YEARS} {authors}")
+    };
     // The About dialog states the license in its own words.
     println!("cargo:rustc-env=TRAY_WEATHER_COPYRIGHT={holders}");
     let license = env::var("CARGO_PKG_LICENSE").unwrap_or_default();
@@ -118,7 +125,9 @@ fn main() {
     // version verbatim. A pre-release part (`-…`) means this is not a release: alpha, beta,
     // preview or rc, alone or numbered (`-rc.1`, `-beta2`), is a pre-release; anything else
     // (such as `-dev`) is a private build. Build metadata (`+…`) alone is still a release.
-    let pre = env::var("CARGO_PKG_VERSION_PRE").unwrap_or_default().to_ascii_lowercase();
+    let pre = env::var("CARGO_PKG_VERSION_PRE")
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     if !pre.is_empty() {
         let is_prerelease = pre.split(['.', '-']).any(|identifier| {
             matches!(
