@@ -19,6 +19,10 @@ All notable changes to tray-weather. The format follows
   works offline too.
 - The exe has its own icon (a cloud with the sun behind it), shown in Explorer, Task Manager
   and the Startup apps list.
+- The exe carries version info: Task Manager lists it as "Tray Weather", the Startup apps
+  list shows Bohdan Mart as its publisher, and Explorer's Properties → Details shows its
+  version and copyright. A version such as `-rc.1`, `-beta` or `-alpha` is marked as a
+  pre-release, and any other pre-release suffix, such as `-dev`, as a private build.
 
 ### Changed
 

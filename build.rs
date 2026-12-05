@@ -14,19 +14,114 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Embeds the application icon (assets/icon/tray-weather.ico) into the exe, so Explorer,
-//! Task Manager and the Startup apps list show it. The icon itself is built by
-//! assets/icon/build_ico.sh and committed; this only compiles the resource script with the
-//! Windows SDK's rc.exe.
+//! Embeds the Windows resources into the exe:
+//! - the application icon (assets/icon/tray-weather.ico), so Explorer, Task Manager and the
+//!   Startup apps list show it; the icon itself is built by assets/icon/build_ico.sh and
+//!   committed;
+//! - a version resource (`VERSIONINFO`): version, author, license and description from
+//!   Cargo.toml, the display name from `DISPLAY_NAME`.
+//!
+//! A missing resource compiler fails the build: an exe without its icon and version info is
+//! not one to ship.
+
+use std::env;
+use winresource::{VersionInfo, WindowsResource};
+
+/// Human-readable name for FileDescription, which Task Manager shows as the process name,
+/// and ProductName. Explorer's Properties → Details shows both.
+const DISPLAY_NAME: &str = "Tray Weather";
+
+/// Publisher of the exe, for CompanyName, which Settings → Apps → Startup lists as the
+/// publisher. The one who publishes the builds, not the `authors` list in Cargo.toml, which may
+/// also name other maintainers.
+const COMPANY_NAME: &str = "Bohdan Mart";
+
+/// Years for LegalCopyright, matching the `Copyright (C)` line atop every source file.
+// Kept by hand, e.g. "2026-2027" once the code changes in 2027, together with those lines:
+// the build date would claim a year for unchanged code, and the copyright year is when the
+// work was written or changed.
+const COPYRIGHT_YEARS: &str = "2026";
 
 fn main() {
     // Listing any file here replaces Cargo's default of rerunning on every change in the
-    // package, so list everything the resource depends on.
+    // package, so list everything the resource depends on. Cargo.toml supplies the version,
+    // author and description.
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=assets/icon/tray-weather.rc");
+    println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=assets/icon/tray-weather.ico");
 
-    embed_resource::compile("assets/icon/tray-weather.rc", embed_resource::NONE)
-        .manifest_optional()
-        .expect("compiling assets/icon/tray-weather.rc");
+    // `new()` already fills both version strings with the full package version and the
+    // numeric FILEVERSION/PRODUCTVERSION with MAJOR.MINOR.PATCH.0.
+    let mut res = WindowsResource::new();
+
+    // Absolute, so the icon doesn't rely on winresource passing the crate root to rc.exe as an
+    // include path.
+    let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+    // The lowest icon ID is the one Explorer shows for the exe; set_icon uses ID 1.
+    res.set_icon(&format!("{manifest_dir}/assets/icon/tray-weather.ico"));
+
+    set_text(&mut res, "FileDescription", DISPLAY_NAME);
+    set_text(&mut res, "ProductName", DISPLAY_NAME);
+    // The exe is named after the package.
+    let name = env::var("CARGO_PKG_NAME").unwrap_or_default();
+    set_text(&mut res, "InternalName", &name);
+    set_text(&mut res, "OriginalFilename", &format!("{name}.exe"));
+
+    // Cargo joins several authors with ':'. An entry may carry an email, "Name <email>", which
+    // stays out of the exe.
+    let authors = env::var("CARGO_PKG_AUTHORS")
+        .unwrap_or_default()
+        .split(':')
+        .map(|author| author.split('<').next().unwrap_or_default().trim())
+        .filter(|author| !author.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let license = env::var("CARGO_PKG_LICENSE").unwrap_or_default();
+    let copyright = match (authors.is_empty(), license.is_empty()) {
+        (false, false) => format!("Copyright (C) {COPYRIGHT_YEARS} {authors}. {license}"),
+        (false, true) => format!("Copyright (C) {COPYRIGHT_YEARS} {authors}"),
+        (true, _) => license,
+    };
+    set_text(&mut res, "CompanyName", COMPANY_NAME);
+    if !copyright.is_empty() {
+        set_text(&mut res, "LegalCopyright", &copyright);
+    }
+    if let Ok(description) = env::var("CARGO_PKG_DESCRIPTION")
+        && !description.is_empty()
+    {
+        set_text(&mut res, "Comments", &description);
+    }
+
+    // The numeric version carries only MAJOR.MINOR.PATCH; the string fields keep the full
+    // version verbatim. A pre-release part (`-…`) means this is not a release: alpha, beta,
+    // preview or rc, alone or numbered (`-rc.1`, `-beta2`), is a pre-release; anything else
+    // (such as `-dev`) is a private build. Build metadata (`+…`) alone is still a release.
+    let pre = env::var("CARGO_PKG_VERSION_PRE").unwrap_or_default().to_ascii_lowercase();
+    if !pre.is_empty() {
+        let is_prerelease = pre.split(['.', '-']).any(|identifier| {
+            matches!(
+                identifier.trim_end_matches(|c: char| c.is_ascii_digit()),
+                "alpha" | "beta" | "preview" | "rc"
+            )
+        });
+        if is_prerelease {
+            res.set_version_info(VersionInfo::FILEFLAGS, VersionInfo::VS_FF_PRERELEASE);
+        } else {
+            // VS_FF_PRIVATEBUILD requires the PrivateBuild string to be set.
+            let version = env::var("CARGO_PKG_VERSION").unwrap_or_default();
+            set_text(&mut res, "PrivateBuild", &version);
+            res.set_version_info(VersionInfo::FILEFLAGS, VersionInfo::VS_FF_PRIVATEBUILD);
+        }
+    }
+
+    // compile() links the resource into every binary of the package, test executables
+    // included; harmless, though compile_for("tray-weather") would limit it to the exe.
+    res.compile().expect("compiling the Windows resources");
+}
+
+/// Sets a version-info string. winresource writes `'` as `\'`, and rc.exe keeps the
+/// backslash, so an apostrophe becomes the typographic `’`
+/// (<https://github.com/BenjaminRi/winresource/issues/19>).
+fn set_text(res: &mut WindowsResource, name: &str, value: &str) {
+    res.set(name, &value.replace('\'', "\u{2019}"));
 }
