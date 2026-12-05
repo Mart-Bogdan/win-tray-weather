@@ -1,4 +1,4 @@
-# <img src="assets/icon/tray-weather.ico" width="48"> ![]() tray-weather
+# <img src="assets/icon/tray-weather.ico" width="48"> tray-weather
 
 
 The current temperature in the Windows system tray, as a replacement for the taskbar weather
@@ -30,7 +30,9 @@ between refreshes. It fetches every 20 minutes (configurable) on a short-lived t
 through Windows' own HTTP stack (WinHTTP), and lets Windows batch the timer with other
 wake-ups.
 
-## Install from a release
+## Installation
+
+### Install from a release
 
 No installer and no Rust needed: the app is a single exe.
 
@@ -49,7 +51,7 @@ also ask whether to keep the download.
 To update, choose **Exit** in the tray menu, replace the exe with the new one and start it
 again.
 
-## Build and install
+### Build and install
 
 Requires Rust (the MSVC toolchain).
 
@@ -63,17 +65,12 @@ changing the code.
 
 To build only: `cargo build --release`, which makes `target\release\tray-weather.exe`.
 
-On the first run it writes `%APPDATA%\tray-weather\settings.ini` and turns on
+### First run
+
+On its first run the app writes `%APPDATA%\tray-weather\settings.ini` and turns on
 **Start with Windows**: an entry named `tray-weather` under
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Untick it in the menu to remove the entry.
 While the entry exists, the app keeps it pointing at the exe it was started from.
-
-Don't start the exe directly from a terminal inside a packaged (Store/MSIX) app, such as
-Claude Desktop's: it would inherit that app's file and registry redirection, so its
-`settings.ini` and startup entry would land in the package's private storage. Notepad then
-can't open the settings, and the startup entry does nothing. `install.ps1` avoids this by
-starting the app through Explorer. Double-clicking the exe, the Start menu and Windows'
-startup all work too.
 
 If Windows hides the icon under the `^` arrow, drag it onto the taskbar, or turn it on in
 Settings → Personalization → Taskbar → Other system tray icons.
@@ -146,6 +143,13 @@ clone too, run once:
 ```powershell
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
+
+Don't start the exe directly from a terminal inside a packaged (Store/MSIX) app, such as
+Claude Desktop's: it would inherit that app's file and registry redirection, so its
+`settings.ini` and startup entry would land in the package's private storage. Notepad then
+can't open the settings, and the startup entry does nothing. `install.ps1` avoids this by
+starting the app through Explorer. Double-clicking the exe, the Start menu and Windows'
+startup all work too.
 
 ## Tests
 
