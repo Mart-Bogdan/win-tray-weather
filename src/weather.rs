@@ -16,6 +16,7 @@
 
 //! Fetches the forecast from Open-Meteo (open-meteo.com, free, no key) over WinHTTP.
 
+use crate::cache::{Saved, unix_now};
 use crate::settings::Settings;
 use crate::wide;
 use serde_json::Value;
@@ -48,25 +49,49 @@ pub struct Weather {
     pub sunrise: String,
     pub sunset: String,
     pub hours: Vec<Hour>,
+    /// Local "HH:MM" when the forecast was downloaded.
+    pub updated: String,
+    /// The numbers are the forecast for this hour from an older download, not current
+    /// conditions.
+    pub cached: bool,
 }
 
-/// Everything the network thread needs; it runs off the UI thread.
-pub fn fetch(s: &Settings) -> Result<Weather, String> {
-    let (lat, lon) = match s.coords {
-        Some(c) => c,
-        None => geocode(&s.city)?,
+/// How long after a download its "current" block is shown; after that, the hourly forecast.
+const LIVE_SECS: i64 = 30 * 60;
+
+/// Downloads the forecast; runs off the UI thread. `known`: coordinates for `s` remembered
+/// from an earlier geocoder lookup, so the name isn't looked up again.
+pub fn fetch(s: &Settings, known: Option<(f64, f64)>) -> Result<Saved, String> {
+    let ((lat, lon), geocoded) = match (s.coords, known) {
+        (Some(c), _) => (c, false),
+        (None, Some(c)) => (c, true),
+        (None, None) => (geocode(&s.city)?, true),
     };
     let path = format!(
         "/v1/forecast?latitude={lat}&longitude={lon}\
          &current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m\
-         &hourly=temperature_2m,weather_code,precipitation_probability\
+         &hourly=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,precipitation_probability\
          &daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset\
-         &wind_speed_unit={}&timezone=auto&forecast_days=2&forecast_hours=7",
+         &wind_speed_unit={}&timezone=auto&timeformat=unixtime&forecast_days=2&forecast_hours=24",
         s.wind_unit
     );
     let body = http_get("api.open-meteo.com", &path)?;
-    let v: Value = serde_json::from_slice(&body).map_err(|e| format!("bad forecast JSON: {e}"))?;
-    parse(&v, s)
+    let forecast: Value = serde_json::from_slice(&body).map_err(|e| format!("bad forecast JSON: {e}"))?;
+    if forecast["error"].as_bool() == Some(true) {
+        return Err(format!("Open-Meteo: {}", forecast["reason"].as_str().unwrap_or("error")));
+    }
+    let saved = Saved {
+        fetched_at: unix_now(),
+        updated: crate::now_hhmm(),
+        city: s.city.clone(),
+        lat,
+        lon,
+        geocoded,
+        wind_unit: s.wind_unit.clone(),
+        forecast,
+    };
+    weather_at(&saved, &s.city, saved.fetched_at)?; // don't keep a forecast that can't be shown
+    Ok(saved)
 }
 
 fn geocode(city: &str) -> Result<(f64, f64), String> {
@@ -80,43 +105,63 @@ fn geocode(city: &str) -> Result<(f64, f64), String> {
     }
 }
 
-fn parse(v: &Value, s: &Settings) -> Result<Weather, String> {
-    if v["error"].as_bool() == Some(true) {
-        return Err(format!("Open-Meteo: {}", v["reason"].as_str().unwrap_or("error")));
-    }
+/// The weather to show at `now` (Unix seconds) from a downloaded forecast: its "current"
+/// block while the download is fresh, then the hourly forecast for the hour containing `now`.
+/// Fails once the forecast no longer covers `now`.
+pub fn weather_at(sv: &Saved, place: &str, now: i64) -> Result<Weather, String> {
+    let v = &sv.forecast;
     let c = &v["current"];
     let d = &v["daily"];
     let h = &v["hourly"];
+    let off = v["utc_offset_seconds"].as_i64().unwrap_or(0);
     let num = |x: &Value, what: &str| x.as_f64().ok_or_else(|| format!("forecast has no {what}"));
-    let hhmm = |x: &Value| x.as_str().and_then(|t| t.split('T').nth(1)).unwrap_or("?").to_string();
-    let mut hours = Vec::new();
-    if let Some(times) = h["time"].as_array() {
-        // Index 0 is the current hour; show the ones after it.
-        for i in 1..times.len() {
-            hours.push(Hour {
-                time: hhmm(&times[i]),
-                temp: num(&h["temperature_2m"][i], "hourly temperature")?,
-                code: h["weather_code"][i].as_i64().unwrap_or(-1),
-                precip: h["precipitation_probability"][i].as_f64(),
-            });
+    let hhmm = |x: &Value| match x.as_i64() {
+        Some(t) => {
+            let m = (t + off).rem_euclid(86_400) / 60;
+            format!("{:02}:{:02}", m / 60, m % 60)
         }
+        None => "?".into(),
+    };
+    // The entry of `times` whose period of `len` seconds contains `now`.
+    let find = |times: &Value, len: i64| {
+        let times = times.as_array()?;
+        let i = times.iter().rposition(|t| t.as_i64().is_some_and(|t| t <= now))?;
+        (now < times[i].as_i64()? + len).then_some(i)
+    };
+    let i = find(&h["time"], 3600).ok_or("the saved forecast has run out")?;
+    let day = find(&d["time"], 86_400).ok_or("the saved forecast has run out")?;
+
+    let cached = !(now - sv.fetched_at < LIVE_SECS && c.is_object());
+    let at = |name: &str| if cached { &h[name][i] } else { &c[name] };
+
+    let mut hours = Vec::new();
+    let n = h["time"].as_array().map_or(0, |t| t.len());
+    for j in i + 1..n.min(i + 7) {
+        hours.push(Hour {
+            time: hhmm(&h["time"][j]),
+            temp: num(&h["temperature_2m"][j], "hourly temperature")?,
+            code: h["weather_code"][j].as_i64().unwrap_or(-1),
+            precip: h["precipitation_probability"][j].as_f64(),
+        });
     }
     Ok(Weather {
-        place: s.city.clone(),
-        temp: num(&c["temperature_2m"], "temperature")?,
-        feels: num(&c["apparent_temperature"], "feels-like temperature")?,
-        code: c["weather_code"].as_i64().unwrap_or(-1),
-        wind: num(&c["wind_speed_10m"], "wind speed")?,
-        wind_dir: c["wind_direction_10m"].as_f64().unwrap_or(0.0),
-        gusts: c["wind_gusts_10m"].as_f64().unwrap_or(0.0),
-        humidity: c["relative_humidity_2m"].as_f64().unwrap_or(0.0),
-        wind_unit: s.wind_unit.clone(),
-        high: num(&d["temperature_2m_max"][0], "daily high")?,
-        low: num(&d["temperature_2m_min"][0], "daily low")?,
-        precip_max: d["precipitation_probability_max"][0].as_f64(),
-        sunrise: hhmm(&d["sunrise"][0]),
-        sunset: hhmm(&d["sunset"][0]),
+        place: place.to_string(),
+        temp: num(at("temperature_2m"), "temperature")?,
+        feels: num(at("apparent_temperature"), "feels-like temperature")?,
+        code: at("weather_code").as_i64().unwrap_or(-1),
+        wind: num(at("wind_speed_10m"), "wind speed")?,
+        wind_dir: at("wind_direction_10m").as_f64().unwrap_or(0.0),
+        gusts: at("wind_gusts_10m").as_f64().unwrap_or(0.0),
+        humidity: at("relative_humidity_2m").as_f64().unwrap_or(0.0),
+        wind_unit: sv.wind_unit.clone(),
+        high: num(&d["temperature_2m_max"][day], "daily high")?,
+        low: num(&d["temperature_2m_min"][day], "daily low")?,
+        precip_max: d["precipitation_probability_max"][day].as_f64(),
+        sunrise: hhmm(&d["sunrise"][day]),
+        sunset: hhmm(&d["sunset"][day]),
         hours,
+        updated: sv.updated.clone(),
+        cached,
     })
 }
 
@@ -244,4 +289,90 @@ pub fn unit_label(u: &str) -> &'static str {
 /// Whole degrees, without "-0".
 pub fn deg(t: f64) -> String {
     format!("{}\u{b0}", t.round() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// 16:00 local time (UTC+2), as Open-Meteo sends it with timeformat=unixtime.
+    const BASE: i64 = 1_796_479_200;
+    const MIDNIGHT: i64 = 1_796_421_600; // 00:00 local of the same day
+
+    /// 24 hours from 16:00, the temperature at hour k being k; "current" reads 99.
+    fn saved(fetched_at: i64) -> Saved {
+        let k: Vec<i64> = (0..24).collect();
+        let forecast = json!({
+            "utc_offset_seconds": 7200,
+            "current": {
+                "time": BASE + 1800, "temperature_2m": 99.0, "apparent_temperature": 95.0,
+                "weather_code": 0, "wind_speed_10m": 9.0, "wind_direction_10m": 90.0,
+                "wind_gusts_10m": 12.0, "relative_humidity_2m": 50.0,
+            },
+            "hourly": {
+                "time": k.iter().map(|k| BASE + k * 3600).collect::<Vec<_>>(),
+                "temperature_2m": k.iter().map(|&k| k as f64).collect::<Vec<_>>(),
+                "apparent_temperature": k.iter().map(|&k| k as f64 - 4.0).collect::<Vec<_>>(),
+                "weather_code": vec![3; 24],
+                "wind_speed_10m": vec![2.0; 24],
+                "wind_direction_10m": vec![180.0; 24],
+                "wind_gusts_10m": vec![4.0; 24],
+                "relative_humidity_2m": vec![80.0; 24],
+                "precipitation_probability": vec![10.0; 24],
+            },
+            "daily": {
+                "time": [MIDNIGHT, MIDNIGHT + 86_400],
+                "temperature_2m_max": [1.0, 2.0],
+                "temperature_2m_min": [-1.0, -2.0],
+                "precipitation_probability_max": [10.0, 20.0],
+                "sunrise": [MIDNIGHT + 7 * 3600 + 30 * 60, MIDNIGHT + 86_400 + 7 * 3600 + 31 * 60],
+                "sunset": [MIDNIGHT + 16 * 3600 + 15 * 60, MIDNIGHT + 86_400 + 16 * 3600 + 14 * 60],
+            },
+        });
+        Saved {
+            fetched_at,
+            updated: "16:30".into(),
+            city: "Kyiv".into(),
+            lat: 50.45,
+            lon: 30.52,
+            geocoded: false,
+            wind_unit: "ms".into(),
+            forecast,
+        }
+    }
+
+    #[test]
+    fn fresh_download_shows_current_conditions() {
+        let w = weather_at(&saved(BASE + 1800), "Kyiv", BASE + 1800).unwrap();
+        assert!(!w.cached);
+        assert_eq!((w.temp, w.feels, w.humidity), (99.0, 95.0, 50.0));
+        assert_eq!(w.hours.len(), 6);
+        assert_eq!(w.hours[0].time, "17:00");
+        assert_eq!((w.sunrise.as_str(), w.sunset.as_str()), ("07:30", "16:15"));
+    }
+
+    #[test]
+    fn old_download_shows_the_forecast_for_this_hour() {
+        let w = weather_at(&saved(BASE + 1800), "Kyiv", BASE + 5 * 3600 + 10).unwrap();
+        assert!(w.cached);
+        assert_eq!((w.temp, w.feels, w.wind, w.gusts, w.humidity), (5.0, 1.0, 2.0, 4.0, 80.0));
+        assert_eq!(w.hours[0].time, "22:00");
+        assert_eq!(w.high, 1.0);
+    }
+
+    #[test]
+    fn after_midnight_the_next_day_is_used() {
+        let w = weather_at(&saved(BASE), "Kyiv", BASE + 9 * 3600).unwrap(); // 01:00
+        assert_eq!((w.temp, w.high, w.low), (9.0, 2.0, -2.0));
+        assert_eq!(w.sunrise, "07:31");
+    }
+
+    #[test]
+    fn fewer_hours_near_the_end_then_nothing() {
+        let w = weather_at(&saved(BASE), "Kyiv", BASE + 20 * 3600).unwrap();
+        assert_eq!(w.hours.len(), 3);
+        assert!(weather_at(&saved(BASE), "Kyiv", BASE + 24 * 3600).is_err());
+        assert!(weather_at(&saved(BASE), "Kyiv", BASE - 1).is_err());
+    }
 }

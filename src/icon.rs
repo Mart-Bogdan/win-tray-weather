@@ -25,9 +25,59 @@ use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO};
 
+/// A dot in the bottom-right corner of the icon, marking a reading from the cache.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Dot {
+    /// The cache is recent.
+    Gray,
+    /// The cache is old.
+    Red,
+}
+
+impl Dot {
+    /// Both readable on the light and the dark taskbar.
+    fn rgb(self) -> [u8; 3] {
+        match self {
+            Dot::Gray => [0x8C, 0x8C, 0x8C],
+            Dot::Red => [0xE0, 0x3A, 0x3A],
+        }
+    }
+}
+
 /// `size`: icon edge in pixels; `light`: the taskbar is light, so draw dark text.
-pub fn render(text: &str, size: i32, light: bool) -> HICON {
-    make_icon(&choose(text, size), size, if light { 0x00_00_00 } else { 0xFF_FF_FF })
+pub fn render(text: &str, size: i32, light: bool, dot: Option<Dot>) -> HICON {
+    let px = compose(&choose(text, size), size, if light { 0x00_00_00 } else { 0xFF_FF_FF }, dot);
+    make_icon(&px, size)
+}
+
+/// BGRA pixels, straight (not premultiplied) alpha as in icon files: the text in `rgb`, and
+/// optionally the dot, with the text cleared in a thin ring around it so the two don't merge.
+fn compose(alpha: &[u8], size: i32, rgb: u32, dot: Option<Dot>) -> Vec<[u8; 4]> {
+    let (r, g, b) = ((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+    let Some(dot) = dot else {
+        return alpha.iter().map(|&a| [b, g, r, a]).collect();
+    };
+    let [dr, dg, db] = dot.rgb();
+    let s = size as f32;
+    let radius = (s / 7.0).max(2.0);
+    let gap = (s / 16.0).max(1.0);
+    let c = s - radius - 0.5; // dot center, a half pixel in from the corner
+    let mut out = Vec::with_capacity(alpha.len());
+    for (i, &a) in alpha.iter().enumerate() {
+        let (x, y) = ((i as i32 % size) as f32 + 0.5, (i as i32 / size) as f32 + 0.5);
+        let dist = ((x - c).powi(2) + (y - c).powi(2)).sqrt();
+        let dot_a = (radius + 0.5 - dist).clamp(0.0, 1.0);
+        let keep = (dist - radius - gap + 0.5).clamp(0.0, 1.0); // text left outside the ring
+        let text_a = a as f32 / 255.0 * keep;
+        let out_a = dot_a + text_a * (1.0 - dot_a);
+        if out_a <= 0.0 {
+            out.push([0, 0, 0, 0]);
+            continue;
+        }
+        let mix = |d: u8, fg: u8| ((d as f32 * dot_a + fg as f32 * text_a * (1.0 - dot_a)) / out_a).round() as u8;
+        out.push([mix(db, b), mix(dg, g), mix(dr, r), (out_a * 255.0).round() as u8]);
+    }
+    out
 }
 
 fn choose(text: &str, size: i32) -> Vec<u8> {
@@ -156,18 +206,54 @@ mod tests {
             }
         }
     }
+
+    /// Icons without the cache dot, with the gray one and with the red one, on the Windows 11
+    /// light and dark taskbar colors, 4× enlarged: one row per size (16, 20, 24, 32 px), in
+    /// target/icon-preview/dot_*.ppm.
+    #[test]
+    fn dot_preview() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/icon-preview");
+        std::fs::create_dir_all(&dir).unwrap();
+        let zoom = 4usize;
+        let texts = ["0\u{b0}", "-12\u{b0}"];
+        let sizes = [16usize, 20, 24, 32];
+        let cell = 32 * zoom + 8; // every icon gets a 32 px slot, plus a margin
+        for (name, bg, rgb) in [("light", 0xEEu8, 0x00_00_00u32), ("dark", 0x1C, 0xFF_FF_FF)] {
+            let dots = [None, Some(super::Dot::Gray), Some(super::Dot::Red)];
+            let (w, h) = (cell * texts.len() * dots.len(), cell * sizes.len());
+            let mut img = vec![bg; w * h * 3];
+            for (row, &size) in sizes.iter().enumerate() {
+                for (k, t) in texts.iter().enumerate() {
+                    for (n, &dot) in dots.iter().enumerate() {
+                        let px = super::compose(&super::choose(t, size as i32), size as i32, rgb, dot);
+                        let col = k * dots.len() + n;
+                        for y in 0..size * zoom {
+                            for x in 0..size * zoom {
+                                let [b, g, r, a] = px[(y / zoom) * size + x / zoom];
+                                let o = ((row * cell + y) * w + col * cell + x) * 3;
+                                for (j, c) in [r, g, b].into_iter().enumerate() {
+                                    img[o + j] = ((c as u32 * a as u32 + bg as u32 * (255 - a as u32)) / 255) as u8;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let mut f = format!("P6 {w} {h} 255\n").into_bytes();
+            f.extend(img);
+            std::fs::write(dir.join(format!("dot_{name}.ppm")), f).unwrap();
+        }
+    }
 }
 
-fn make_icon(alpha: &[u8], size: i32, rgb: u32) -> HICON {
+fn make_icon(pixels: &[[u8; 4]], size: i32) -> HICON {
     unsafe {
         let screen = GetDC(null_mut());
         let (color, bits) = dib(screen, size, size);
         ReleaseDC(null_mut(), screen);
         let px = std::slice::from_raw_parts_mut(bits as *mut u8, (size * size * 4) as usize);
-        let (r, g, b) = ((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
-        for (p, &a) in px.chunks_exact_mut(4).zip(alpha) {
-            // BGRA, straight (not premultiplied) alpha, as in icon files.
-            p.copy_from_slice(&[b, g, r, a]);
+        for (p, q) in px.chunks_exact_mut(4).zip(pixels) {
+            p.copy_from_slice(q);
         }
         // Monochrome rows are padded to 16 bits. The alpha channel decides transparency; the
         // all-zero mask just has to be defined.

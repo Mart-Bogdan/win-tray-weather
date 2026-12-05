@@ -71,8 +71,15 @@ wind_unit = ms
 ```
 
 - **city**: picking Kyiv or Lviv in the **City** menu writes the name and coordinates.
-  For any other place, set `city` and delete the `latitude`/`longitude` lines: the name is then
-  looked up with Open-Meteo's geocoder. With coordinates, the name is only a label.
+  For any other place, set `city` and either give its `latitude`/`longitude` or delete those
+  lines. With coordinates, the name is only a label. Without them, the name is looked up with
+  Open-Meteo's geocoder, which takes the best-known place of that name; the coordinates it finds
+  are remembered, so the lookup happens once per name.
+
+  **Giving the coordinates is recommended:** many names are shared (there are dozens of
+  villages called Kamianka in Ukraine alone), and the geocoder can pick the wrong one
+  without telling you. Copy them from any map (in Google Maps, right-click the place) and
+  check the result with **Refresh now**.
 - **refresh_minutes**: 5–240.
 - **wind_unit**: `ms`, `kmh`, `mph` or `kn`. Temperatures are always °C.
 
@@ -81,9 +88,16 @@ mistake, the app keeps the last good settings and shows the error in the details
 
 ## Behavior
 
-- A failed refresh (no network during an outage, say) keeps the last reading on the icon,
-  shows the error in the tooltip and details window, and retries after 1, 2, 5 and then
-  every 10 minutes.
+- Each successful refresh saves the forecast for the next 24 hours to
+  `%LOCALAPPDATA%\tray-weather\cache.json`. When a refresh fails (no network during an
+  outage, say), the icon keeps showing the saved forecast, moving on to the current hour's
+  numbers, with a gray dot in its bottom-right corner, red once the saved forecast is more
+  than 2 hours old. The tooltip says "using cache from"
+  and when it was downloaded; the details window also says why the refresh failed. It
+  retries after 1, 2, 5 and then every 10 minutes. Once the saved forecast has run out, the
+  icon shows `--`.
+- At startup the icon shows the saved forecast straight away, with the gray dot, until the
+  first refresh succeeds.
 - After the laptop wakes from sleep, it refreshes within ~30 s.
 - If Explorer restarts, the icon comes back by itself. At sign-in it keeps retrying until the
   taskbar is ready.
@@ -102,14 +116,18 @@ The expected answer is `INFO: No tasks are running which match the specified cri
 
 ## Tests
 
-- `cargo test` renders the tray icon text at 16–32 px into `target\icon-preview\*.pgm`.
+- `cargo test` checks the cache and forecast-hour logic, renders the tray icon text at
+  16–32 px into `target\icon-preview\*.pgm`, and the icon without the cache dot, with the gray one and with the red one into
+  `target\icon-preview\dot_*.ppm`.
 - `cargo test -- --ignored` fetches live data for Kyiv and, through the geocoder, Lviv,
-  prints the tooltip and renders the details window into `target\popup-preview\*.ppm`.
+  prints the tooltip and renders the details window, online and as if offline, into
+  `target\popup-preview\*.ppm`.
 
 ## Uninstall
 
 Untick **Start with Windows**, choose **Exit**, then delete
-`%LOCALAPPDATA%\Programs\tray-weather` and `%APPDATA%\tray-weather`.
+`%LOCALAPPDATA%\Programs\tray-weather`, `%LOCALAPPDATA%\tray-weather` and
+`%APPDATA%\tray-weather`.
 
 ## License
 

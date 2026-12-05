@@ -105,6 +105,7 @@ pub fn save(s: &Settings) -> Result<(), String> {
          #\n\
          # city: any place name; it is looked up with Open-Meteo's geocoder unless\n\
          # latitude and longitude are given (then the name is only a label).\n\
+         # Giving them is recommended: the geocoder may pick another place of the same name.\n\
          # Picking a city in the tray menu rewrites this file.\n\
          city = {}\n\
          {coords}\

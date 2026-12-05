@@ -22,11 +22,13 @@
 #![windows_subsystem = "windows"]
 
 mod autostart;
+mod cache;
 mod icon;
 mod popup;
 mod settings;
 mod weather;
 
+use cache::Saved;
 use settings::Settings;
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
@@ -59,10 +61,14 @@ struct App {
     hwnd: HWND,
     settings: Settings,
     settings_error: Option<String>,
+    /// The last good forecast (also in cache.json); `weather` is derived from it.
+    saved: Option<Saved>,
     weather: Option<Weather>,
-    updated: Option<String>,
     /// (time, message) of the last failed refresh, cleared by a successful one.
     error: Option<(String, String)>,
+    /// The last refresh in this run succeeded; until then, and after a failure, `weather`
+    /// comes from the cache.
+    live: bool,
     fails: u32,
     fetching: bool,
     refetch: bool,
@@ -81,10 +87,32 @@ fn app<R>(f: impl FnOnce(&mut App) -> R) -> R {
     APP.with_borrow_mut(|a| f(a.as_mut().expect("app state")))
 }
 
-fn now_hhmm() -> String {
+pub fn now_hhmm() -> String {
     let mut t: SYSTEMTIME = unsafe { std::mem::zeroed() };
     unsafe { GetLocalTime(&mut t) };
     format!("{:02}:{:02}", t.wHour, t.wMinute)
+}
+
+/// A cache this old gets a red dot instead of a gray one.
+const OLD_CACHE_SECS: i64 = 2 * 3600;
+
+/// The icon's dot: the data on show comes from the cache (no refresh has succeeded yet, or the
+/// last one failed); red once that cache is over two hours old.
+fn cache_dot(a: &App) -> Option<icon::Dot> {
+    if a.weather.is_none() || a.live {
+        return None;
+    }
+    let age = a.saved.as_ref().map_or(0, |sv| cache::unix_now() - sv.fetched_at);
+    Some(if age > OLD_CACHE_SECS { icon::Dot::Red } else { icon::Dot::Gray })
+}
+
+/// Derives what to show now from the saved forecast, if it is for the current settings.
+fn refresh_weather(a: &mut App) {
+    a.weather = a
+        .saved
+        .as_ref()
+        .filter(|sv| sv.matches(&a.settings))
+        .and_then(|sv| weather::weather_at(sv, &a.settings.city, cache::unix_now()).ok());
 }
 
 fn main() {
@@ -135,9 +163,10 @@ fn main() {
                 hwnd,
                 settings,
                 settings_error,
+                saved: cache::load(), // shown until the first refresh, which may fail
                 weather: None,
-                updated: None,
                 error: None,
+                live: false,
                 fails: 0,
                 fetching: false,
                 refetch: false,
@@ -146,6 +175,7 @@ fn main() {
                 taskbar_created: RegisterWindowMessageW(tc.as_ptr()),
             })
         });
+        app(refresh_weather);
         add_icon();
         start_fetch();
 
@@ -192,8 +222,8 @@ fn taskbar_is_light() -> bool {
 
 /// Redraws the icon and tooltip from the current state and hands them to the shell.
 fn update_icon() {
-    let (text, tip, hwnd, added) = app(|a| (icon_text(a), tooltip(a), a.hwnd, a.icon_added));
-    let new = icon::render(&text, icon_size(), taskbar_is_light());
+    let (text, dot, tip, hwnd, added) = app(|a| (icon_text(a), cache_dot(a), tooltip(a), a.hwnd, a.icon_added));
+    let new = icon::render(&text, icon_size(), taskbar_is_light(), dot);
     let mut nid = base_nid(hwnd);
     nid.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     nid.hIcon = new;
@@ -240,11 +270,19 @@ fn icon_text(a: &App) -> String {
     }
 }
 
-/// The hover text; Windows shows at most 127 characters.
+/// The hover text; Windows shows at most 127 characters, so the error message is left out
+/// (it stays in the details window) when it doesn't fit.
 fn tooltip(a: &App) -> String {
-    let mut s = match &a.weather {
+    let status = match (&a.weather, &a.error) {
+        (Some(w), _) if a.live => format!("Updated {}", w.updated),
+        (Some(w), Some((t, _))) => format!("Refresh failed {t}, using cache from {}", w.updated),
+        (Some(w), None) => format!("Using cache from {}", w.updated),
+        (None, Some((t, _))) => format!("Refresh failed {t}, no cached data"),
+        (None, None) => "Loading the weather".into(),
+    };
+    let base = match &a.weather {
         Some(w) => format!(
-            "{} {} {}\nFeels {}, wind {:.0} {} {}\nToday {} / {}\nUpdated {}",
+            "{} {} {}\nFeels {}, wind {:.0} {} {}\nToday {} / {}\n{status}",
             w.place,
             deg(w.temp),
             describe(w.code),
@@ -254,18 +292,16 @@ fn tooltip(a: &App) -> String {
             compass(w.wind_dir),
             deg(w.high),
             deg(w.low),
-            a.updated.as_deref().unwrap_or("?")
         ),
-        None if a.error.is_none() => format!("{}: loading the weather", a.settings.city),
-        None => format!("{}: no weather data", a.settings.city),
+        None => format!("{}\n{status}", a.settings.city),
     };
-    if let Some((t, e)) = &a.error {
-        s.push_str(&format!("\nFailed {t}: {e}"));
-    }
-    if a.settings_error.is_some() {
-        s.push_str("\nsettings.ini has an error (click for details)");
-    }
-    s
+    let settings = if a.settings_error.is_some() { "\nsettings.ini has an error (click for details)" } else { "" };
+    let short = format!("{base}{settings}");
+    let Some((_, e)) = &a.error else {
+        return short;
+    };
+    let full = format!("{base}\n{e}{settings}");
+    if full.encode_utf16().count() <= 127 { full } else { short }
 }
 
 fn popup_content(a: &App) -> popup::Content {
@@ -289,7 +325,13 @@ fn popup_content(a: &App) -> popup::Content {
                     h.precip.map(|p| format!("{p:.0}%")).unwrap_or_default(),
                 ]);
             }
-            c.footer.push(format!("Updated {}", a.updated.as_deref().unwrap_or("?")));
+            c.footer.push(if a.live {
+                format!("Updated {}", w.updated)
+            } else if w.cached {
+                format!("From cache: the forecast for this hour, downloaded at {}", w.updated)
+            } else {
+                format!("From cache: downloaded at {}", w.updated)
+            });
         }
         None => {
             c.title = a.settings.city.clone();
@@ -329,10 +371,16 @@ fn start_fetch() {
     if busy {
         return;
     }
-    let (s, hwnd) = app(|a| (a.settings.clone(), a.hwnd as usize));
+    let (s, known, hwnd) = app(|a| {
+        let known = a.saved.as_ref().and_then(|sv| sv.coords_for(&a.settings));
+        (a.settings.clone(), known, a.hwnd as usize)
+    });
     unsafe { KillTimer(hwnd as HWND, TIMER_REFRESH) };
     std::thread::spawn(move || {
-        let r = weather::fetch(&s);
+        let r = weather::fetch(&s, known);
+        if let Ok(sv) = &r {
+            let _ = cache::save(sv); // without the file, only a restart loses the forecast
+        }
         let boxed = Box::into_raw(Box::new((s, r)));
         unsafe { PostMessageW(hwnd as HWND, WM_FETCHED, 0, boxed as LPARAM) };
     });
@@ -344,24 +392,28 @@ fn schedule(hwnd: HWND, minutes: f64) {
     unsafe { SetCoalescableTimer(hwnd, TIMER_REFRESH, ms, None, (ms / 10).min(60_000)) };
 }
 
-fn on_fetched(s: Settings, r: Result<Weather, String>) {
+fn on_fetched(s: Settings, r: Result<Saved, String>) {
     let (hwnd, again, delay) = app(|a| {
         a.fetching = false;
         let stale = s != a.settings; // the city changed while this request ran
         if !stale {
             match r {
-                Ok(w) => {
-                    a.weather = Some(w);
-                    a.updated = Some(now_hhmm());
+                Ok(sv) => {
+                    a.saved = Some(sv);
                     a.error = None;
+                    a.live = true;
                     a.fails = 0;
                 }
                 Err(e) => {
                     a.error = Some((now_hhmm(), e));
+                    a.live = false;
                     a.fails += 1;
                 }
             }
         }
+        // After a failure this moves the cached forecast on to the current hour, or clears
+        // it once it has run out.
+        refresh_weather(a);
         let every = a.settings.refresh_minutes as f64;
         let delay = if a.fails == 0 { every } else { [1.0f64, 2.0, 5.0, 10.0][(a.fails as usize - 1).min(3)].min(every) };
         (a.hwnd, a.refetch || stale, delay)
@@ -449,7 +501,7 @@ fn run_command(hwnd: HWND, cmd: usize) {
             let s = app(|a| {
                 a.settings.city = name.into();
                 a.settings.coords = Some((lat, lon));
-                a.weather = None; // don't show the old city's numbers under the new name
+                refresh_weather(a); // the old city's forecast doesn't match: shows "--"
                 a.error = None;
                 a.fails = 0;
                 a.settings.clone()
@@ -495,17 +547,23 @@ mod tests {
     #[ignore]
     fn live_popup() {
         let s = Settings::default();
-        let w = weather::fetch(&s).expect("fetch");
+        let sv = weather::fetch(&s, None).expect("fetch");
         let lviv = Settings { city: "Lviv".into(), coords: None, ..Settings::default() };
-        let geo = weather::fetch(&lviv).expect("fetch with geocoding");
-        println!("geocoded Lviv: {} {}", deg(geo.temp), describe(geo.code));
-        let a = App {
+        let geo = weather::fetch(&lviv, None).expect("fetch with geocoding");
+        assert!(geo.geocoded && geo.matches(&lviv));
+        let gw = weather::weather_at(&geo, "Lviv", geo.fetched_at).unwrap();
+        println!("geocoded Lviv ({}, {}): {} {}", geo.lat, geo.lon, deg(gw.temp), describe(gw.code));
+        // As if the network went down three hours later.
+        let later = weather::weather_at(&sv, &s.city, sv.fetched_at + 3 * 3600).expect("cached hour");
+        println!("from cache 3 h later: {} {}", deg(later.temp), describe(later.code));
+        let mut a = App {
             hwnd: null_mut(),
             settings: s,
             settings_error: None,
-            weather: Some(w),
-            updated: Some(now_hhmm()),
+            saved: Some(sv),
+            weather: None,
             error: None,
+            live: true,
             fails: 0,
             fetching: false,
             refetch: false,
@@ -513,6 +571,7 @@ mod tests {
             icon_added: false,
             taskbar_created: 0,
         };
+        refresh_weather(&mut a);
         let tip = tooltip(&a);
         println!("tooltip ({} UTF-16 units):\n{tip}", tip.encode_utf16().count());
         assert!(tip.encode_utf16().count() < 128);
@@ -521,6 +580,17 @@ mod tests {
         let c = popup_content(&a);
         popup::render_to_file(&c, 144, true, &dir.join("light.ppm"));
         popup::render_to_file(&c, 144, false, &dir.join("dark.ppm"));
+
+        // Offline with the cached forecast: the tooltip must still fit.
+        a.weather = Some(later);
+        a.live = false;
+        a.error = Some((now_hhmm(), "request to api.open-meteo.com failed (WinHTTP error 12007)".into()));
+        let tip = tooltip(&a);
+        println!("offline tooltip ({} UTF-16 units):\n{tip}", tip.encode_utf16().count());
+        assert!(tip.encode_utf16().count() < 128);
+        let c = popup_content(&a);
+        popup::render_to_file(&c, 144, true, &dir.join("offline-light.ppm"));
+        popup::render_to_file(&c, 144, false, &dir.join("offline-dark.ppm"));
     }
 }
 
@@ -544,7 +614,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 0
             }
             WM_FETCHED => {
-                let b = Box::from_raw(lp as *mut (Settings, Result<Weather, String>));
+                let b = Box::from_raw(lp as *mut (Settings, Result<Saved, String>));
                 let (s, r) = *b;
                 on_fetched(s, r);
                 0
