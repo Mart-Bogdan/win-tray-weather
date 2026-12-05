@@ -1,4 +1,5 @@
-# tray-weather
+# <img src="assets/icon/tray-weather.ico" width="48"> ![]() tray-weather
+
 
 The current temperature in the Windows system tray, as a replacement for the taskbar weather
 that goes away with Widgets (the Windows Web Experience Pack).
