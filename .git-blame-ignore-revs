@@ -1,0 +1,16 @@
+# Commits that `git blame` skips. GitHub's blame view reads this file by itself.
+#
+# Only list commits that change formatting and nothing else (cargo fmt runs and
+# similar). Don't add commits that change code.
+#
+# To use it in a local clone, run once:
+#
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# To add a commit, put the output of this at the top of the list below, followed by an
+# empty line:
+#
+#   git log --pretty=format:"%H # %cd%n# %s" <commit> -1 --date=iso
+
+bab04775709897e33265c4d8499eee5dcb42b463 # 2026-12-05 22:53:56 +0200
+# Format the code with rustfmt

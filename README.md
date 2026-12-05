@@ -117,6 +117,16 @@ tasklist /m nv* /fi "IMAGENAME eq tray-weather.exe"
 The expected answer is `INFO: No tasks are running which match the specified criteria.`
 `Check-NvidiaPower.ps1` shouldn't list `tray-weather.exe` either.
 
+## Development
+
+Format with `cargo fmt` before committing; `rustfmt.toml` sets the line width. Formatting-only commits are
+listed in `.git-blame-ignore-revs`, which GitHub's blame view skips. For `git blame` to skip them in your
+clone too, run once:
+
+```powershell
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
 ## Tests
 
 - `cargo test` checks the cache and forecast-hour logic, renders the tray icon text at
