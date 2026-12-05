@@ -1,6 +1,9 @@
 /target
 
+# RustRover
 /.idea/
+# Visual Studio (not a VS Code)
+/.vs/
 
 # Intermediate PNGs written by assets/icon/build_ico.sh; the .ico it packs them into is committed.
 /assets/icon/sizes/

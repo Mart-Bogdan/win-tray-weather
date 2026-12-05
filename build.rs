@@ -19,7 +19,11 @@
 //!   Startup apps list show it; the icon itself is built by assets/icon/build_ico.sh and
 //!   committed;
 //! - a version resource (`VERSIONINFO`): version, author, license and description from
-//!   Cargo.toml, the display name from `DISPLAY_NAME`.
+//!   Cargo.toml, the display name from `DISPLAY_NAME`;
+//! - the application manifest (assets/tray-weather.manifest);
+//! - the About dialog (assets/about.rc). src/about.rs fills in its texts; the display name
+//!   and copyright line reach it as the TRAY_WEATHER_DISPLAY_NAME and TRAY_WEATHER_COPYRIGHT
+//!   compile-time environment variables, so the dialog matches the version resource.
 //!
 //! A missing resource compiler fails the build: an exe without its icon and version info is
 //! not one to ship.
@@ -49,6 +53,9 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=assets/icon/tray-weather.ico");
+    println!("cargo:rerun-if-changed=assets/tray-weather.manifest");
+    println!("cargo:rerun-if-changed=assets/about.rc");
+    println!("cargo:rustc-env=TRAY_WEATHER_DISPLAY_NAME={DISPLAY_NAME}");
 
     // `new()` fills the numeric FILEVERSION/PRODUCTVERSION with MAJOR.MINOR.PATCH.0.
     let mut res = WindowsResource::new();
@@ -66,6 +73,11 @@ fn main() {
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     // The lowest icon ID is the one Explorer shows for the exe; set_icon uses ID 1.
     res.set_icon(&format!("{manifest_dir}/assets/icon/tray-weather.ico"));
+    res.set_manifest_file(&format!("{manifest_dir}/assets/tray-weather.manifest"));
+    // about.rc includes <windows.h>, which rc.exe finds only in the Windows SDK's include
+    // directories. rc.exe's preprocessor takes the forward slashes as they are.
+    res.add_toolkit_include(true);
+    res.append_rc_content(&format!("#include \"{}/assets/about.rc\"", manifest_dir.replace('\\', "/")));
 
     set_text(&mut res, "FileDescription", DISPLAY_NAME);
     set_text(&mut res, "ProductName", DISPLAY_NAME);
@@ -83,12 +95,15 @@ fn main() {
         .filter(|author| !author.is_empty())
         .collect::<Vec<_>>()
         .join(", ");
+    let holders = if authors.is_empty() { String::new() } else { format!("Copyright (C) {COPYRIGHT_YEARS} {authors}") };
+    // The About dialog states the license in its own words.
+    println!("cargo:rustc-env=TRAY_WEATHER_COPYRIGHT={holders}");
     let license = env::var("CARGO_PKG_LICENSE").unwrap_or_default();
-    let copyright = match (authors.is_empty(), license.is_empty()) {
-        (false, false) => format!("Copyright (C) {COPYRIGHT_YEARS} {authors}. {license}"),
-        (false, true) => format!("Copyright (C) {COPYRIGHT_YEARS} {authors}"),
-        (true, _) => license,
-    };
+    let copyright = [holders.as_str(), license.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(". ");
     set_text(&mut res, "CompanyName", COMPANY_NAME);
     if !copyright.is_empty() {
         set_text(&mut res, "LegalCopyright", &copyright);
@@ -120,8 +135,11 @@ fn main() {
         }
     }
 
-    // compile() links the resource into every binary of the package, test executables
-    // included; harmless, though compile_for("tray-weather") would limit it to the exe.
+    // compile() links the resource into every binary of the package.
+    // about::tests::render_about creates the About dialog from its test executable's own
+    // resources; compile_for("tray-weather") would provide them too, since Cargo passes a
+    // bin's link arguments to that bin's unit tests as well. It would leave out only
+    // integration tests, examples and benches, which this package has none of.
     res.compile().expect("compiling the Windows resources");
 }
 

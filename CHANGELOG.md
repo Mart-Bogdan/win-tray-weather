@@ -23,6 +23,8 @@ All notable changes to tray-weather. The format follows
   list shows Bohdan Mart as its publisher, and Explorer's Properties → Details shows its
   version and copyright. A version such as `-rc.1`, `-beta` or `-alpha` is marked as a
   pre-release, and any other pre-release suffix, such as `-dev`, as a private build.
+- An About dialog, from "About" in the tray menu: name, version, copyright, description,
+  links to the GitHub repository and to Open-Meteo, and the GPL's no-warranty notice.
 
 ### Changed
 

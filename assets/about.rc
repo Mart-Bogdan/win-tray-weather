@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bohdan Mart
+//
+// The About dialog, included into the resource script that build.rs generates.
+// Texts left empty here are filled in by src/about.rs from Cargo.toml; the IDs below must
+// match the constants there.
+
+#include <windows.h>
+
+#define IDD_ABOUT 100
+#define IDC_NAME 1001
+#define IDC_VERSION 1002
+#define IDC_COPYRIGHT 1003
+#define IDC_DESCRIPTION 1004
+#define IDC_REPOSITORY 1005
+#define IDC_DATA_SOURCE 1006
+#define IDC_ICON 1007
+
+IDD_ABOUT DIALOGEX 0, 0, 260, 166
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION ""
+FONT 9, "Segoe UI", 400, 0, 0x1
+{
+    ICON "", IDC_ICON, 10, 10, 21, 20
+    LTEXT "", IDC_NAME, 42, 10, 208, 10, SS_NOPREFIX
+    LTEXT "", IDC_VERSION, 42, 21, 208, 10, SS_NOPREFIX
+    LTEXT "", IDC_COPYRIGHT, 42, 32, 208, 10, SS_NOPREFIX
+    LTEXT "", IDC_DESCRIPTION, 42, 48, 208, 18, SS_NOPREFIX
+    CONTROL "", IDC_REPOSITORY, "SysLink", WS_TABSTOP, 42, 72, 208, 10
+    CONTROL "Weather data: <a href=""https://open-meteo.com/"">Open-Meteo.com</a>",
+            IDC_DATA_SOURCE, "SysLink", WS_TABSTOP, 42, 85, 208, 10
+    LTEXT "This program comes with ABSOLUTELY NO WARRANTY. It is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or (at your option) any later version.",
+          -1, 42, 102, 208, 36, SS_NOPREFIX
+    DEFPUSHBUTTON "OK", IDOK, 200, 144, 50, 14
+}

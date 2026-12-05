@@ -21,6 +21,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod about;
 mod autostart;
 mod cache;
 mod icon;
@@ -55,6 +56,7 @@ const CMD_REFRESH: usize = 1;
 const CMD_SETTINGS: usize = 2;
 const CMD_AUTOSTART: usize = 3;
 const CMD_EXIT: usize = 4;
+const CMD_ABOUT: usize = 5;
 const CMD_CITY: usize = 10; // + index into settings::PRESETS
 
 struct App {
@@ -481,6 +483,7 @@ fn show_menu(hwnd: HWND) {
         AppendMenuW(m, MF_STRING, CMD_SETTINGS, wide("Edit settings\u{2026}").as_ptr());
         AppendMenuW(m, MF_STRING | if auto { MF_CHECKED } else { 0 }, CMD_AUTOSTART, wide("Start with Windows").as_ptr());
         AppendMenuW(m, MF_SEPARATOR, 0, null());
+        AppendMenuW(m, MF_STRING, CMD_ABOUT, wide("About").as_ptr());
         AppendMenuW(m, MF_STRING, CMD_EXIT, wide("Exit").as_ptr());
         let mut p = POINT { x: 0, y: 0 };
         GetCursorPos(&mut p);
@@ -503,6 +506,7 @@ fn run_command(hwnd: HWND, cmd: usize) {
                 update_icon();
             }
         }
+        CMD_ABOUT => about::show(),
         CMD_EXIT => unsafe {
             DestroyWindow(hwnd);
         },
