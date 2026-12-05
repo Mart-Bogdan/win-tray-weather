@@ -8,38 +8,25 @@ All notable changes to tray-weather. The format follows
 
 ### Added
 
-- Offline cache: each successful refresh saves the next 24 hours of forecast to
-  `%LOCALAPPDATA%\tray-weather\cache.json`. At startup, and while a refresh fails (no
-  network, Open-Meteo down), the icon keeps showing that saved forecast, moving on to the
-  current hour's numbers; it shows `--` only once the saved forecast has run out.
-- A dot in the icon's bottom-right corner when its data comes from the cache: gray, or red
-  once the saved forecast is more than 2 hours old.
-- The coordinates the geocoder finds for a city name are remembered, so a city given in
-  `settings.ini` without coordinates is looked up once instead of at every refresh, and
-  works offline too.
-- The exe has its own icon (a cloud with the sun behind it), shown in Explorer, Task Manager
-  and the Startup apps list.
-- The exe carries version info: Task Manager lists it as "Tray Weather", the Startup apps
-  list shows Bohdan Mart as its publisher, and Explorer's Properties → Details shows its
-  version and copyright. A version such as `-rc.1`, `-beta` or `-alpha` is marked as a
-  pre-release, and any other pre-release suffix, such as `-dev`, as a private build.
-- An About dialog, from "About" in the tray menu: name, version, copyright, description,
-  links to the GitHub repository and to Open-Meteo, and the GPL's no-warranty notice.
+- Offline cache: the forecast is saved to `%LOCALAPPDATA%\tray-weather\cache.json` and shown
+  at startup and while a refresh fails, for up to 24 hours. A dot in the icon's corner marks
+  cached data: gray, or red once it is more than 2 hours old.
+- The coordinates the geocoder returns for a city name are saved too, so the name is looked
+  up once and works offline.
+- The exe has its own icon, shown in Explorer, Task Manager and the Startup apps list, and
+  version info (name, publisher, version, copyright).
+- An About dialog, from "About" in the tray menu.
 
 ### Changed
 
-- The tooltip says where the data comes from: `Updated 16:46`, or
-  `Refresh failed 16:48, using cache from 16:46`. The error message moved to the details
-  window when it doesn't fit in the tooltip's 127 characters.
-- The details window marks cached data with "From cache:".
-- The README and the comments in a newly written `settings.ini` recommend giving a city's
-  coordinates, since the geocoder may pick another place of the same name.
+- The tooltip and the details window show whether the data is fresh or from the cache, and
+  when a refresh failed.
 - Hourly forecasts now include feels-like temperature, wind, gusts and humidity, so every
   line of the details window can be filled from the cache.
-- Times (hours, sunrise/sunset, "Updated") are shown in the PC's time zone, correct across a
-  change between summer and winter time. Open-Meteo applies one UTC offset to a whole
-  response, so its offset is no longer used. All times are kept in UTC, including in
-  `cache.json`. Adds the `chrono` dependency.
+- Times are shown in the PC's time zone, correct across a change between summer and winter
+  time. Open-Meteo applies one UTC offset to a whole response, so its offset is no longer
+  used. All times are kept in UTC, including in `cache.json`. Adds the `chrono` dependency.
+- The README and a newly written `settings.ini` recommend giving a city's coordinates.
 
 ### Fixed
 
