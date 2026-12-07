@@ -22,6 +22,8 @@ if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCOD
 
 New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item .\target\release\tray-weather.exe $exe -Force
+# Symbols for crash and memory dumps; a debugger looks for the PDB next to the exe.
+Copy-Item .\target\release\tray_weather.pdb $dest -Force
 # When "Start with Windows" is on, the app points the startup entry at the exe it runs from.
 # Start it through Explorer rather than as a child of this shell: a shell inside a packaged
 # (MSIX) app such as Claude Desktop passes on its file and registry redirection, and the app's

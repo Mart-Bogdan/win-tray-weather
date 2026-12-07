@@ -45,7 +45,10 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
-strip = true
+# MSVC keeps debug info in tray_weather.pdb, not in the exe, so stripping saves nothing there and
+# only leaves crash dumps without function names.
+strip = "none"
+debug = true
 
 [build-dependencies]
 # default-features = false drops the "toml" feature, which only exists to parse
