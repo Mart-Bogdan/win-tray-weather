@@ -19,7 +19,9 @@
 //! Everything is drawn with GDI by this process or by Explorer (the tray icon), so it never
 //! loads a Direct3D/OpenGL driver and can't wake a laptop's discrete GPU.
 
-#![windows_subsystem = "windows"]
+// Not in tests: a GUI-subsystem test binary isn't attached to the console, so its output is
+// lost.
+#![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod about;
 mod autostart;
