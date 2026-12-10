@@ -4,6 +4,20 @@ All notable changes to tray-weather. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The exe's icon has more sizes (40, 64, 72 and 96 px), so the About dialog's logo and title
+  bar icon are drawn from a picture of the right size at every scaling. The About dialog's
+  taskbar button has a 72 px icon of its own, which shrinks cleanly to the button.
+
+### Fixed
+
+- The About dialog's icons follow the scaling of the display it is on: on a display scaled
+  differently from the main one, its title bar showed the small icon enlarged and its logo
+  was stretched (issue #1).
+
 ## [0.2.0] - 2026-12-05
 
 ### Added
