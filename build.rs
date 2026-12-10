@@ -18,6 +18,8 @@
 //! - the application icon (assets/icon/tray-weather.ico), so Explorer, Task Manager and the
 //!   Startup apps list show it; the icon itself is built by assets/icon/build_ico.sh and
 //!   committed;
+//! - the About dialog's large icon (assets/icon/taskbar.ico, icon 2), which its taskbar
+//!   button shows; built by the same script;
 //! - a version resource (`VERSIONINFO`): version, author, license and description from
 //!   Cargo.toml, the display name from `DISPLAY_NAME`;
 //! - the application manifest (assets/tray-weather.manifest);
@@ -53,6 +55,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=assets/icon/tray-weather.ico");
+    println!("cargo:rerun-if-changed=assets/icon/taskbar.ico");
     println!("cargo:rerun-if-changed=assets/tray-weather.manifest");
     println!("cargo:rerun-if-changed=assets/about.rc");
     println!("cargo:rustc-env=TRAY_WEATHER_DISPLAY_NAME={DISPLAY_NAME}");
@@ -75,12 +78,15 @@ fn main() {
     res.set_icon(&format!("{manifest_dir}/assets/icon/tray-weather.ico"));
     res.set_manifest_file(&format!("{manifest_dir}/assets/tray-weather.manifest"));
     // about.rc includes <windows.h>, which rc.exe finds only in the Windows SDK's include
-    // directories. rc.exe's preprocessor takes the forward slashes as they are.
+    // directories.
     res.add_toolkit_include(true);
-    res.append_rc_content(&format!(
-        "#include \"{}/assets/about.rc\"",
-        manifest_dir.replace('\\', "/")
-    ));
+    // rc.exe takes the forward slashes in both paths as they are.
+    let rc_dir = manifest_dir.replace('\\', "/");
+    // The taskbar icon is written here rather than through winresource's own setters, which
+    // write `'` in paths as `\'` (winresource issue 19, see set_text). src/about.rs loads it as
+    // TASKBAR_ICON.
+    res.append_rc_content(&format!("2 ICON \"{rc_dir}/assets/icon/taskbar.ico\""));
+    res.append_rc_content(&format!("#include \"{rc_dir}/assets/about.rc\""));
 
     set_text(&mut res, "FileDescription", DISPLAY_NAME);
     set_text(&mut res, "ProductName", DISPLAY_NAME);

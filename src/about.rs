@@ -27,7 +27,7 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::*;
-use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::PCWSTR;
@@ -46,6 +46,18 @@ const IDC_ICON: i32 = 1007;
 
 /// The icon resource ID that build.rs gives the exe's icon.
 const APP_ICON: usize = 1;
+
+/// The icon resource ID that build.rs gives assets/icon/taskbar.ico: the dialog's large icon,
+/// which its taskbar button shows.
+const TASKBAR_ICON: usize = 2;
+
+/// Edge of taskbar.ico's one picture. A window has one large icon, and every taskbar scales it
+/// to its own button: 24 px at 100% scaling and 36 px at 150% on a default-size taskbar. No
+/// size is exact on both; 72 px is shrunk by a whole fraction on both and never enlarged.
+///
+/// Once the exe has a Start-menu shortcut, the taskbar shows tray-weather.ico's 16, 32, 48 and
+/// 256 px pictures instead and ignores this icon.
+const TASKBAR_ICON_PX: i32 = 72;
 
 /// Edge of the icon beside the texts at 100% scaling.
 const ABOUT_ICON_PX: i32 = 48;
@@ -92,27 +104,57 @@ unsafe fn set_text(dialog: HWND, id: i32, text: &str) {
     unsafe { SetDlgItemTextW(dialog, id, wide(text).as_ptr()) };
 }
 
+/// Loads icon `id` from the exe at `size` pixels, shrinking a larger picture when the file has
+/// no picture of that size; null if it fails.
+unsafe fn load_icon(id: usize, size: i32) -> HICON {
+    let mut icon = null_mut();
+    match unsafe { LoadIconWithScaleDown(GetModuleHandleW(null()), id as PCWSTR, size, size, &mut icon) } {
+        0.. => icon,
+        _ => null_mut(),
+    }
+}
+
+/// Loads the dialog's icons that depend on its scaling, at the sizes for `dpi`, and replaces
+/// the ones it shows: the title bar's and the one beside the texts. Called when the dialog
+/// opens and again when its scaling changes, since an icon handle's picture can't be changed
+/// in place. The sizes come from `dpi`, not from the system DPI (`LoadIconMetric`): that is
+/// one value for the whole process, taken from the main display when the process starts, and
+/// wrong on any display scaled differently. The replaced icons are destroyed here; the last
+/// ones in WM_DESTROY.
+unsafe fn set_icons(dialog: HWND, dpi: u32) {
+    unsafe {
+        let icon = load_icon(APP_ICON, GetSystemMetricsForDpi(SM_CXSMICON, dpi));
+        if !icon.is_null() {
+            let old = SendMessageW(dialog, WM_SETICON, ICON_SMALL as WPARAM, icon as LPARAM);
+            if old != 0 {
+                DestroyIcon(old as HICON);
+            }
+        }
+        // The one beside the texts. See the ICON control in assets/about.rc for how its box
+        // keeps the icon from being stretched.
+        let icon = load_icon(APP_ICON, ABOUT_ICON_PX * dpi as i32 / 96);
+        if !icon.is_null() {
+            let old = SendDlgItemMessageW(dialog, IDC_ICON, STM_SETICON, icon as WPARAM, 0);
+            if old != 0 {
+                DestroyIcon(old as HICON);
+            }
+        }
+    }
+}
+
 unsafe fn init(dialog: HWND) {
     unsafe {
         SetWindowTextW(dialog, wide(&format!("About {NAME}")).as_ptr());
-        let inst = GetModuleHandleW(null());
-        // Title bar and taskbar button. Destroyed in WM_DESTROY.
-        for (metric, kind) in [(LIM_LARGE, ICON_BIG), (LIM_SMALL, ICON_SMALL)] {
-            let mut icon = null_mut();
-            if LoadIconMetric(inst, APP_ICON as PCWSTR, metric, &mut icon) >= 0 {
-                SendMessageW(dialog, WM_SETICON, kind as WPARAM, icon as LPARAM);
-            }
-        }
-        // Beside the texts: 48 px at 100% scaling, the .ico's own 48 px image there and its
-        // 256 px one shrunk at higher scaling. Destroyed in WM_DESTROY.
         let dpi = match GetDpiForWindow(dialog) {
             0 => 96,
-            dpi => dpi as i32,
+            dpi => dpi,
         };
-        let size = ABOUT_ICON_PX * dpi / 96;
-        let mut icon = null_mut();
-        if LoadIconWithScaleDown(inst, APP_ICON as PCWSTR, size, size, &mut icon) >= 0 {
-            SendDlgItemMessageW(dialog, IDC_ICON, STM_SETICON, icon as WPARAM, 0);
+        set_icons(dialog, dpi);
+        // The large icon, for the taskbar button and Alt+Tab, is the same at every scaling
+        // (see TASKBAR_ICON_PX). Destroyed in WM_DESTROY.
+        let icon = load_icon(TASKBAR_ICON, TASKBAR_ICON_PX);
+        if !icon.is_null() {
+            SendMessageW(dialog, WM_SETICON, ICON_BIG as WPARAM, icon as LPARAM);
         }
         set_text(dialog, IDC_NAME, NAME);
         set_text(dialog, IDC_VERSION, &format!("Version {}", env!("CARGO_PKG_VERSION")));
@@ -157,6 +199,13 @@ unsafe extern "system" fn dlgproc(dialog: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 }
                 1
             }
+            WM_DPICHANGED => {
+                // Moved to a display with another scaling, or its scaling changed. Returning 0
+                // leaves the rest to the dialog manager, which resizes the dialog and rescales
+                // its controls and fonts.
+                set_icons(dialog, (wp >> 16) as u32 & 0xFFFF);
+                0
+            }
             WM_DESTROY => {
                 OPEN.set(null_mut());
                 let icons = [
@@ -182,14 +231,11 @@ mod tests {
     use windows_sys::Win32::System::ProcessStatus::{K32EnumProcessModules, K32GetModuleBaseNameW};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-    /// Writes the dialog as target/about-preview/about.ppm to look at, and fails if Common
-    /// Controls 6 pulled in a GPU driver library.
-    #[test]
-    fn render_about() {
+    /// Creates the dialog with a hidden owner, which keeps it off the taskbar. Returns
+    /// (owner, dialog); destroy both.
+    unsafe fn create_dialog() -> (HWND, HWND) {
         unsafe {
             init_controls();
-            // A never-shown window renders blank, so the dialog is shown off-screen. The hidden
-            // owner keeps it off the taskbar.
             let owner = CreateWindowExW(
                 0,
                 wide("STATIC").as_ptr(),
@@ -206,6 +252,65 @@ mod tests {
             );
             let dialog = CreateDialogParamW(GetModuleHandleW(null()), IDD_ABOUT as PCWSTR, owner, Some(dlgproc), 0);
             assert!(!dialog.is_null(), "CreateDialogParamW failed: error {}", GetLastError());
+            (owner, dialog)
+        }
+    }
+
+    /// Width and height of an icon's picture.
+    unsafe fn icon_size(icon: isize) -> (i32, i32) {
+        unsafe {
+            assert!(icon != 0, "no icon set");
+            let mut info: ICONINFO = std::mem::zeroed();
+            assert!(GetIconInfo(icon as HICON, &mut info) != 0, "GetIconInfo failed");
+            let mut bm: BITMAP = std::mem::zeroed();
+            GetObjectW(info.hbmColor, size_of::<BITMAP>() as i32, (&raw mut bm).cast());
+            DeleteObject(info.hbmColor);
+            DeleteObject(info.hbmMask);
+            (bm.bmWidth, bm.bmHeight)
+        }
+    }
+
+    /// The icons follow the scaling Windows reports in WM_DPICHANGED. Tests run at 96 DPI and
+    /// can't move the dialog to a display scaled differently, so the message is sent here as
+    /// Windows would send it at 150%, then 200%, then back at 100%.
+    #[test]
+    fn icons_follow_dpi() {
+        unsafe {
+            let (owner, dialog) = create_dialog();
+            let icons = || {
+                [
+                    icon_size(SendMessageW(dialog, WM_GETICON, ICON_SMALL as WPARAM, 0)),
+                    icon_size(SendMessageW(dialog, WM_GETICON, ICON_BIG as WPARAM, 0)),
+                    icon_size(SendDlgItemMessageW(dialog, IDC_ICON, STM_GETICON, 0, 0)),
+                ]
+            };
+            let mut rc: RECT = std::mem::zeroed();
+            GetWindowRect(dialog, &mut rc);
+            for (dpi, expected) in [
+                (144, [(24, 24), (72, 72), (72, 72)]),
+                (192, [(32, 32), (72, 72), (96, 96)]),
+                (96, [(16, 16), (72, 72), (48, 48)]),
+            ] {
+                SendMessageW(
+                    dialog,
+                    WM_DPICHANGED,
+                    (dpi << 16 | dpi) as WPARAM,
+                    &raw const rc as LPARAM,
+                );
+                assert_eq!(icons(), expected, "title bar, taskbar, beside the texts at {dpi} DPI");
+            }
+            DestroyWindow(dialog);
+            DestroyWindow(owner);
+        }
+    }
+
+    /// Writes the dialog as target/about-preview/about.ppm to look at, and fails if Common
+    /// Controls 6 pulled in a GPU driver library.
+    #[test]
+    fn render_about() {
+        unsafe {
+            let (owner, dialog) = create_dialog();
+            // A never-shown window renders blank, so the dialog is shown off-screen.
             SetWindowPos(
                 dialog,
                 null_mut(),

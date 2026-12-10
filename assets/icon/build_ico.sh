@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Build tray-weather.ico from ChatGPT's 2x2 icon sheet (chatgpt/output_final.png).
+# Build the exe's icons from ChatGPT's 2x2 icon sheet (chatgpt/output_final.png):
 #
-#   quadrant 1 (top left)     -> 256 px, reduced to a 256-color palette (quant.py)
-#   quadrant 2 (top right)    -> 48 and 32 px
+#   tray-weather.ico, the application icon:
+#   quadrant 1 (top left)     -> 256, 96, 72, 64, 48 and 40 px; 64 px and up are
+#                                reduced to a 256-color palette (quant.py)
+#   quadrant 2 (top right)    -> 32 px (the sun with separate rays)
 #   quadrant 3 (bottom left)  -> 24 px
 #   quadrant 4 (bottom right) -> 16 px
+#
+#   taskbar.ico, the About dialog's large icon, which the taskbar button shows:
+#   one 72 px picture, from quadrant 2 like the 32 px one. See TASKBAR_ICON_PX in
+#   src/about.rs for why 72 px.
 #
 # Each quadrant is trimmed to its icon and shrunk with ImageMagick; shrinking
 # smooths the sheet's hard edges. The size PNGs go to sizes/, and pack_ico.py
@@ -25,20 +31,28 @@ quad() { # n geometry
 }
 quad 1 "+0+0"; quad 2 "+${H}+0"; quad 3 "+0+${H}"; quad 4 "+${H}+${H}"
 
-size() { # source size
+size() { # source size [output name]
   magick "$1" -resize "${2}x${2}" -background none -gravity center \
-    -extent "${2}x${2}" -depth 8 -strip "PNG32:$OUT/$2.png"
+    -extent "${2}x${2}" -depth 8 -strip "PNG32:$OUT/${3:-$2}.png"
 }
-size "$OUT/quadrant1.png" 256
-size "$OUT/quadrant2.png" 48
+# Sizes the About dialog loads besides the usual ones: its logo is 72 px at 150% and
+# 96 px at 200%, its title-bar icon 40 px at 250%. With them in the file nothing is
+# shrunk from 256 px at run time, and other programs that load these sizes (64 px is
+# the large icon at 200%) get them as they are.
+for s in 256 96 72 64 48 40; do size "$OUT/quadrant1.png" $s; done
 size "$OUT/quadrant2.png" 32
+size "$OUT/quadrant2.png" 72 taskbar72
 size "$OUT/quadrant3.png" 24
 size "$OUT/quadrant4.png" 16
 rm "$OUT"/quadrant?.png
 
-# ImageMagick's -colors turns some half-transparent edge pixels into solid grey
-# dots, so the 256-color reduction is done with Pillow instead.
-uv run quant.py "$OUT/256.png" "$OUT/256_palette.png"
+# 64 px and up are reduced to a 256-color palette, which roughly halves their size;
+# smaller ones stay full color, where every edge pixel counts. ImageMagick's -colors
+# turns some half-transparent edge pixels into solid gray dots, so the reduction is
+# done with Pillow instead.
+for s in 256 96 72 64 taskbar72; do uv run quant.py "$OUT/$s.png" "$OUT/${s}_palette.png"; done
 
 uv run pack_ico.py tray-weather.ico \
-  "$OUT/256_palette.png" "$OUT/48.png" "$OUT/32.png" "$OUT/24.png" "$OUT/16.png"
+  "$OUT/256_palette.png" "$OUT/96_palette.png" "$OUT/72_palette.png" "$OUT/64_palette.png" \
+  "$OUT/48.png" "$OUT/40.png" "$OUT/32.png" "$OUT/24.png" "$OUT/16.png"
+uv run pack_ico.py taskbar.ico "$OUT/taskbar72_palette.png"

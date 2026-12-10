@@ -21,7 +21,11 @@ STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMEN
 CAPTION ""
 FONT 9, "Segoe UI", 400, 0, 0x1
 {
-    ICON "", IDC_ICON, 10, 10, 21, 20
+    // The icon is set by src/about.rs at the size for the dialog's scaling. The box keeps its
+    // own size (SS_REALSIZECONTROL) and centers the icon in it (SS_CENTERIMAGE): without them the
+    // box is rescaled from these dialog units, which aren't square in pixels, when the scaling
+    // changes, and the icon is stretched to fill it. 28x26 units hold a 48 px icon at 100%.
+    ICON "", IDC_ICON, 10, 10, 28, 26, SS_CENTERIMAGE | SS_REALSIZECONTROL
     LTEXT "", IDC_NAME, 42, 10, 208, 10, SS_NOPREFIX
     LTEXT "", IDC_VERSION, 42, 21, 208, 10, SS_NOPREFIX
     LTEXT "", IDC_COPYRIGHT, 42, 32, 208, 10, SS_NOPREFIX
