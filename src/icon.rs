@@ -178,7 +178,7 @@ fn draw_text(text: &str, font_h: i32, w: i32, h: i32) -> (Vec<u8>, i32, i32) {
         );
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);
-        let cov = px.chunks_exact(4).map(|p| p[0].max(p[1]).max(p[2])).collect();
+        let cov = px.as_chunks::<4>().0.iter().map(|p| p[0].max(p[1]).max(p[2])).collect();
         SelectObject(dc, old_font);
         DeleteObject(font);
         SelectObject(dc, old_bmp);
@@ -215,6 +215,33 @@ unsafe fn dib(dc: HDC, w: i32, h: i32) -> (HBITMAP, *mut core::ffi::c_void) {
     let mut bits = null_mut();
     let bmp = unsafe { CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0) };
     (bmp, bits)
+}
+
+fn make_icon(pixels: &[[u8; 4]], size: i32) -> HICON {
+    unsafe {
+        let screen = GetDC(null_mut());
+        let (color, bits) = dib(screen, size, size);
+        ReleaseDC(null_mut(), screen);
+        let px = std::slice::from_raw_parts_mut(bits as *mut u8, (size * size * 4) as usize);
+        for (p, q) in px.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
+            p.copy_from_slice(q);
+        }
+        // Monochrome rows are padded to 16 bits. The alpha channel decides transparency; the
+        // all-zero mask just has to be defined.
+        let mask_bits = vec![0u8; (((size + 15) / 16) * 2 * size) as usize];
+        let mask = CreateBitmap(size, size, 1, 1, mask_bits.as_ptr().cast());
+        let info = ICONINFO {
+            fIcon: 1,
+            xHotspot: 0,
+            yHotspot: 0,
+            hbmMask: mask,
+            hbmColor: color,
+        };
+        let icon = CreateIconIndirect(&info);
+        DeleteObject(mask);
+        DeleteObject(color);
+        icon
+    }
 }
 
 #[cfg(test)]
@@ -271,32 +298,5 @@ mod tests {
             f.extend(img);
             std::fs::write(dir.join(format!("dot_{name}.ppm")), f).unwrap();
         }
-    }
-}
-
-fn make_icon(pixels: &[[u8; 4]], size: i32) -> HICON {
-    unsafe {
-        let screen = GetDC(null_mut());
-        let (color, bits) = dib(screen, size, size);
-        ReleaseDC(null_mut(), screen);
-        let px = std::slice::from_raw_parts_mut(bits as *mut u8, (size * size * 4) as usize);
-        for (p, q) in px.chunks_exact_mut(4).zip(pixels) {
-            p.copy_from_slice(q);
-        }
-        // Monochrome rows are padded to 16 bits. The alpha channel decides transparency; the
-        // all-zero mask just has to be defined.
-        let mask_bits = vec![0u8; (((size + 15) / 16) * 2 * size) as usize];
-        let mask = CreateBitmap(size, size, 1, 1, mask_bits.as_ptr().cast());
-        let info = ICONINFO {
-            fIcon: 1,
-            xHotspot: 0,
-            yHotspot: 0,
-            hbmMask: mask,
-            hbmColor: color,
-        };
-        let icon = CreateIconIndirect(&info);
-        DeleteObject(mask);
-        DeleteObject(color);
-        icon
     }
 }

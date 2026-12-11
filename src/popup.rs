@@ -363,7 +363,7 @@ pub fn render_to_file(c: &Content, dpi: u32, light: bool, path: &std::path::Path
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);
         let mut out = format!("P6 {w} {h} 255\n").into_bytes();
-        for p in px.chunks_exact(4) {
+        for p in px.as_chunks::<4>().0 {
             out.extend_from_slice(&[p[2], p[1], p[0]]);
         }
         std::fs::write(path, out).unwrap();

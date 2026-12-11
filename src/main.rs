@@ -666,6 +666,61 @@ fn open_settings() {
     }
 }
 
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        let ready = APP.with_borrow(|a| a.is_some());
+        if !ready {
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
+        if msg == app(|a| a.taskbar_created) {
+            add_icon(); // Explorer restarted
+            return 0;
+        }
+        match msg {
+            WM_TRAY => {
+                match (lp & 0xFFFF) as u32 {
+                    NIN_SELECT | NIN_KEYSELECT => toggle_popup(hwnd),
+                    WM_CONTEXTMENU => show_menu(hwnd),
+                    _ => {}
+                }
+                0
+            }
+            WM_FETCHED => {
+                let b = Box::from_raw(lp as *mut (Settings, Result<Saved, String>));
+                let (s, r) = *b;
+                on_fetched(s, r);
+                0
+            }
+            WM_TIMER => {
+                match wp {
+                    TIMER_REFRESH => start_fetch(),
+                    TIMER_ADD_ICON => add_icon(),
+                    _ => {}
+                }
+                0
+            }
+            WM_POWERBROADCAST => {
+                if wp == PBT_APMRESUMEAUTOMATIC as usize && !app(|a| a.fetching) {
+                    schedule(hwnd, 0.5); // after sleep: refresh once the network is back
+                }
+                1
+            }
+            WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
+                update_icon(); // light/dark taskbar or scaling changed
+                DefWindowProcW(hwnd, msg, wp, lp)
+            }
+            WM_DESTROY => {
+                let mut nid = base_nid(hwnd);
+                nid.uFlags = 0;
+                Shell_NotifyIconW(NIM_DELETE, &nid);
+                PostQuitMessage(0);
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, wp, lp),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -733,60 +788,5 @@ mod tests {
         let c = popup_content(&a);
         popup::render_to_file(&c, 144, true, &dir.join("offline-light.ppm"));
         popup::render_to_file(&c, 144, false, &dir.join("offline-dark.ppm"));
-    }
-}
-
-unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    unsafe {
-        let ready = APP.with_borrow(|a| a.is_some());
-        if !ready {
-            return DefWindowProcW(hwnd, msg, wp, lp);
-        }
-        if msg == app(|a| a.taskbar_created) {
-            add_icon(); // Explorer restarted
-            return 0;
-        }
-        match msg {
-            WM_TRAY => {
-                match (lp & 0xFFFF) as u32 {
-                    NIN_SELECT | NIN_KEYSELECT => toggle_popup(hwnd),
-                    WM_CONTEXTMENU => show_menu(hwnd),
-                    _ => {}
-                }
-                0
-            }
-            WM_FETCHED => {
-                let b = Box::from_raw(lp as *mut (Settings, Result<Saved, String>));
-                let (s, r) = *b;
-                on_fetched(s, r);
-                0
-            }
-            WM_TIMER => {
-                match wp {
-                    TIMER_REFRESH => start_fetch(),
-                    TIMER_ADD_ICON => add_icon(),
-                    _ => {}
-                }
-                0
-            }
-            WM_POWERBROADCAST => {
-                if wp == PBT_APMRESUMEAUTOMATIC as usize && !app(|a| a.fetching) {
-                    schedule(hwnd, 0.5); // after sleep: refresh once the network is back
-                }
-                1
-            }
-            WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
-                update_icon(); // light/dark taskbar or scaling changed
-                DefWindowProcW(hwnd, msg, wp, lp)
-            }
-            WM_DESTROY => {
-                let mut nid = base_nid(hwnd);
-                nid.uFlags = 0;
-                Shell_NotifyIconW(NIM_DELETE, &nid);
-                PostQuitMessage(0);
-                0
-            }
-            _ => DefWindowProcW(hwnd, msg, wp, lp),
-        }
     }
 }
