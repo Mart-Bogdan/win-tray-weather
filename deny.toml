@@ -1,0 +1,23 @@
+# Read by `cargo deny check`, which CI runs. It checks the dependencies for known
+# vulnerabilities, licenses and sources; everything not set here is cargo-deny's default.
+
+[graph]
+# Leaves out dependencies that only other operating systems use.
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, but has no known vulnerability" },
+]
+
+[licenses]
+# tray-weather's own license, and licenses that allow use in a GPL-3.0 program. Check that
+# before adding another one.
+allow = ["GPL-3.0-or-later", "MIT", "Apache-2.0", "MPL-2.0"]
+# The list says what is acceptable, whether or not a dependency uses it today.
+unused-allowed-license = "allow"
+
+[sources]
+# Dependencies may come only from crates.io.
+unknown-registry = "deny"
+unknown-git = "deny"
