@@ -32,6 +32,8 @@ wake-ups.
 
 ## Installation
 
+Requires 64-bit Windows 10 version 1703 (Creators Update, 2017) or later.
+
 ### Install from a release
 
 No installer and no Rust needed: the app is a single exe.
